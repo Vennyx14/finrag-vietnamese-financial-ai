@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.financial.metrics import MetricRegistry, default_metric_registry
+from src.financial.program.catalog import COMPOSITE_ITEMS, LINE_ITEMS, phrase_table
 from src.pipeline.query import (
     VN_STOPWORDS,
     extract_all_tickers,
@@ -77,6 +78,35 @@ DERIVED_QUESTION_PATTERN = re.compile(
     # A slash between digits is a date ("31/12/2024") and is not matched.
     r"|%|[^\W\d_]\s*/\s*[^\W\d_]"
 )
+
+# K49: a base-metric word inside the name of another item ("doanh thu chưa thực hiện",
+# "dự thu cổ tức, lợi nhuận được chia") never answers with the base metric. The program
+# catalog's phrases are matched longest first, so a base phrase that is part of a longer
+# item name does not hide it; names outside the catalog are listed here.
+_CATALOG_PHRASES = phrase_table()
+_OTHER_ITEM_NAMES = frozenset(item.name for item in LINE_ITEMS) | frozenset(COMPOSITE_ITEMS)
+LOOKALIKE_ITEM_NAMES = (
+    "lợi nhuận được chia",       # dividends and profit shares received or receivable
+    "lợi nhuận chưa thực hiện",  # unrealised profit
+    "doanh thu nhận trước",      # revenue received in advance
+    "thuộc vốn chủ sở hữu",      # "Quỹ khác thuộc vốn chủ sở hữu"
+    "cổ đông không kiểm soát",   # the non-controlling share of profit or equity
+    "vòng quay",                 # turnover ratios ("vòng quay vốn chủ sở hữu")
+)
+
+
+def named_other_item(text_lower: str) -> Optional[str]:
+    """Return the name of a non-base item the question names, or None."""
+    for phrase in LOOKALIKE_ITEM_NAMES:
+        if phrase in text_lower:
+            return phrase
+    text = re.sub(r"\s+", " ", text_lower)
+    for phrase, name in _CATALOG_PHRASES:
+        if phrase in text:
+            if name in _OTHER_ITEM_NAMES:
+                return phrase
+            text = text.replace(phrase, " ")
+    return None
 
 
 def resolve_query(
@@ -414,6 +444,23 @@ def resolve_query(
             actionable_guidance=(
                 "FinRAG hiện tại chỉ trả lời số cuối kỳ của từng chỉ tiêu, chưa hỗ trợ tỷ lệ, "
                 "chênh lệch hoặc số đầu kỳ ngoài ROA, ROE và biên lợi nhuận ròng."
+            ),
+            raw_query=text,
+        )
+
+    # 6b. The question names another item whose name holds a base-metric word (K49).
+    other_item = named_other_item(text_lower) if resolved_metric is not None else None
+    if other_item is not None:
+        return ResolutionResult(
+            status=ResolutionStatus.UNSUPPORTED,
+            ticker=primary_ticker,
+            entities=tickers,
+            fiscal_year=year_matches[0] if year_matches else None,
+            statement_scope=scope,
+            reason=f"Câu hỏi nêu khoản mục '{other_item}', không phải một chỉ tiêu cơ bản của FinRAG MVP.",
+            actionable_guidance=(
+                f"Khoản mục '{other_item}' khác với Doanh thu thuần, Lợi nhuận sau thuế, Tổng tài sản "
+                "và Vốn chủ sở hữu, nên không được trả lời bằng các chỉ tiêu này."
             ),
             raw_query=text,
         )

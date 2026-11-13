@@ -161,6 +161,64 @@ class TestValidAliasesAndRecordedAssumptions:
         assert any("sau thuế" in a.lower() for a in res.assumptions)
 
 
+class TestLookalikeItemNamesRefuse:
+    """A base-metric word inside the name of another item never answers with the base metric (K49).
+
+    Refusing hands the question to the program layer, which runs only after resolve_query refuses.
+    """
+
+    @pytest.mark.parametrize(
+        "q",
+        [
+            # Catalog items whose names contain "doanh thu", "lợi nhuận", "tài sản" or "vốn".
+            "Doanh thu chưa thực hiện ngắn hạn của FPT năm 2024 là bao nhiêu?",
+            "Doanh thu chưa thực hiện dài hạn của FPT năm 2024",
+            "Doanh thu chưa thực hiện của VRE năm 2023",
+            "Các khoản giảm trừ doanh thu của VNM năm 2023",
+            "Tài sản cố định hữu hình của HPG năm 2023",
+            "Tổng tài sản ngắn hạn của FPT năm 2024",
+            "Tài sản dài hạn của FPT năm 2024",
+            "Giá vốn hàng bán của VNM năm 2023",
+            "Vốn góp của chủ sở hữu của FPT năm 2024",
+            "Tổng nợ phải trả và vốn chủ sở hữu của FPT năm 2024",
+            "Lợi ích cổ đông không kiểm soát của FPT năm 2024",
+            # Growth of a catalog item whose name contains "doanh thu" is not revenue growth.
+            "Tăng trưởng doanh thu chưa thực hiện của FPT năm 2024",
+            # Items outside the catalog whose names contain a base-metric word.
+            "Số dư khoản mục Dự thu cổ tức, lợi nhuận được chia của công ty mẹ Tập đoàn Bảo Việt "
+            "đến ngày 31 tháng 12 năm 2025 là bao nhiêu trăm tỷ đồng?",
+            "Tiền thu lãi cho vay, cổ tức và lợi nhuận được chia của FPT năm 2024",
+            "Lợi nhuận chưa thực hiện của FPT năm 2024",
+            "Doanh thu nhận trước của FPT năm 2024",
+            "Quỹ khác thuộc vốn chủ sở hữu của FPT năm 2024",
+            "Lợi nhuận sau thuế của cổ đông không kiểm soát của FPT năm 2024",
+            "Vòng quay vốn chủ sở hữu của CTCP Tập đoàn Hoa Sen năm 2019 là bao nhiêu lần?",
+            "Vòng quay tổng tài sản của FPT năm 2024",
+        ],
+    )
+    def test_lookalike_item_names_refuse(self, q):
+        res = resolve_query(q)
+        assert res.status == ResolutionStatus.UNSUPPORTED, f"{q} -> {res.status.value} {res.metric}"
+        assert res.metric is None
+
+    @pytest.mark.parametrize(
+        "q, metric",
+        [
+            ("Doanh thu thuần về bán hàng và cung cấp dịch vụ của FPT năm 2024", "net_revenue"),
+            ("Lợi nhuận sau thuế thu nhập doanh nghiệp của FPT năm 2024", "net_income"),
+            ("Lợi nhuận thuần sau thuế của DBC năm 2021", "net_income"),
+            ("Tổng cộng tài sản của GEX cuối năm 2021", "total_assets"),
+            ("Tổng cộng vốn chủ sở hữu của SSI cuối năm 2016", "equity"),
+            ("Tỷ suất sinh lời trên vốn chủ sở hữu của DCM năm 2017", "roe"),
+            ("Biên lợi nhuận ròng của FPT năm 2024", "net_margin"),
+        ],
+    )
+    def test_base_metric_names_still_resolve(self, q, metric):
+        res = resolve_query(q)
+        assert res.status == ResolutionStatus.RESOLVED
+        assert res.metric == metric
+
+
 class TestMultiCompanyDetection:
     """Verifies that multi-ticker / comparison queries safely abstain."""
 
@@ -238,6 +296,17 @@ class TestApplicationResolutionIntegration:
         assert resp.error_category == ErrorCategory.USER_INPUT_ERROR
         assert resp.resolution is not None
         assert resp.resolution.status == "unsupported"
+
+    @pytest.mark.requires_full_data
+    def test_app_ask_reads_unearned_revenue_from_its_own_line_k49(self, app):
+        # Before the K49 fix the base path answered net revenue (line 10) for this question.
+        # The base path now refuses, and the template planner reads the catalog line.
+        resp = app.ask("Doanh thu chưa thực hiện ngắn hạn của FPT năm 2024 là bao nhiêu?")
+        assert resp.resolution is not None
+        assert resp.resolution.operation == "program"
+        assert resp.resolution.metric != "net_revenue"
+        assert resp.evidence
+        assert {e.line_code for e in resp.evidence} == {"318"}
 
     @pytest.mark.requires_full_data
     def test_app_ask_returns_resolution_dto_on_valid_query(self, app):
