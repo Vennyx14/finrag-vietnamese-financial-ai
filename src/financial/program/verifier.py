@@ -1,10 +1,12 @@
 """Generic program verifier. It recomputes with its own arithmetic and re-reads the question."""
 
 import math
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
+from src.financial.metrics import _DEFAULT_METRICS
+from src.financial.program.catalog import LINE_ITEMS
 from src.financial.program.executor import lookup_value
-from src.financial.program.models import Program
+from src.financial.program.models import Program, ProgramStep
 from src.financial.result import FinancialResult
 from src.financial.verification import (
     CheckSeverity,
@@ -42,6 +44,47 @@ def recompute_program(program: Program, lookups: Dict[str, float]) -> float:
         else:
             values[step.step_id] = sorted(args)[0]
     return values[program.final_step_id]
+
+
+def expected_line(item: Optional[str]) -> Optional[Tuple[Tuple[str, ...], Tuple[str, ...]]]:
+    """Return the line codes and label words the catalog defines for an item, or None.
+
+    The source is the static catalog (and, for the four base metrics it does not hold, their
+    static definitions), not the fact resolver, so a resolver that picked another line with
+    the right company, year and scope is caught. Label words matter because cash-flow lines
+    reuse income-statement codes (20, 30, 40).
+    """
+    for line in LINE_ITEMS:
+        if line.name == item:
+            return (line.line_code,), line.label_words
+    if item in _DEFAULT_METRICS:
+        definition = _DEFAULT_METRICS[item]
+        return tuple(definition.expected_line_codes), tuple(definition.validation_keywords)
+    return None
+
+
+def _check_fact_item(step: ProgramStep, fact: RetrievalResult, checks: List[VerificationCheck], errors: List[str]) -> None:
+    name = f"program_fact_item_{step.step_id}"
+    expected = expected_line(step.item)
+    if expected is None or not expected[0]:
+        checks.append(
+            VerificationCheck(
+                check_name=name,
+                status=CheckStatus.NOT_RUN,
+                severity=CheckSeverity.CRITICAL,
+                message=f"No catalog line code for item {step.item}; fact {fact.fact_id} not checked.",
+            )
+        )
+        return
+    codes, words = expected
+    label = (fact.original_label or "").lower()
+    _check(
+        name,
+        fact.line_code in codes and all(word in label for word in words),
+        f"Fact {fact.fact_id} is line {fact.line_code} '{fact.original_label}'; "
+        f"{step.item} is line {' or '.join(codes)} with {list(words)} in its label.",
+        checks, errors,
+    )
 
 
 def _check(name: str, passed: bool, message: str, checks: List[VerificationCheck], errors: List[str]) -> None:
@@ -90,6 +133,7 @@ def verify_program(
             f"Fact {fact.fact_id} for {step.ticker} {step.year} {step.statement_scope}.",
             checks, errors,
         )
+        _check_fact_item(step, fact, checks, errors)
         _check(
             f"program_provenance_{step.step_id}",
             bool(fact.source_path) and fact.page >= 1 and bool(fact.row_id),
@@ -131,6 +175,18 @@ def verify_program(
             errors.append(check.message)
         elif check.status == CheckStatus.WARNING:
             warnings.append(check.message)
+
+    # Notes the executor's calculator raised, for example a negative base period.
+    for note in result.warnings:
+        checks.append(
+            VerificationCheck(
+                check_name="calculation_warning",
+                status=CheckStatus.WARNING,
+                severity=CheckSeverity.WARNING,
+                message=note,
+            )
+        )
+        warnings.append(note)
 
     engine = VerificationEngine()
     engine._verify_fact_quality(result, checks, warnings)

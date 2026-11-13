@@ -15,13 +15,23 @@ def lookup_value(step: ProgramStep, fact: RetrievalResult) -> float:
     return abs(fact.normalized_value) if step.item in EXPENSE_ITEMS else fact.normalized_value
 
 
-def _compute(step: ProgramStep, values: List[float]) -> float:
+# Shown to the user in place of the calculator's English note on a negative base period.
+NEGATIVE_BASE_WARNING = (
+    "Giá trị kỳ gốc là số âm, nên tỷ lệ thay đổi được tính theo quy ước "
+    "(kỳ này − kỳ gốc) ÷ |kỳ gốc|; cần đọc dấu của kết quả thận trọng."
+)
+
+
+def _compute(step: ProgramStep, values: List[float], warnings: List[str]) -> float:
     if step.op == "ratio":
         return compute_ratio(values[0], values[1])
     if step.op == "diff":
         return compute_difference(values[0], values[1])
     if step.op == "pct_change":
-        return compute_percentage_change(values[0], values[1])[0]
+        change, notes = compute_percentage_change(values[0], values[1])
+        # The calculator's only note today is the negative base; any other is kept as written.
+        warnings.extend(NEGATIVE_BASE_WARNING if values[1] < 0 else note for note in notes)
+        return change
     if step.op == "sum":
         return sum(values)
     if step.op == "avg":
@@ -42,6 +52,7 @@ class ProgramExecutor:
         values: Dict[str, float] = {}
         trace: List[CalculationStep] = []
         inputs: List[RetrievalResult] = []
+        warnings: List[str] = []
         answer_label = None
 
         for step in program.steps:
@@ -66,7 +77,7 @@ class ProgramExecutor:
                 continue
 
             operands = [values[operand] for operand in step.operands]
-            values[step.step_id] = _compute(step, operands)
+            values[step.step_id] = _compute(step, operands, warnings)
             if step.op in SELECTION_OPERATIONS:
                 answer_label = step.labels[operands.index(values[step.step_id])]
             trace.append(
@@ -97,4 +108,5 @@ class ProgramExecutor:
             years=years if len(years) > 1 else None,
             statement_scope=inputs[0].statement_scope or "consolidated",
             answer_label=answer_label,
+            warnings=warnings,
         )
