@@ -1,6 +1,6 @@
 # ADR-0001: Separate Production Corpus from Evaluation Data
 
-- **Status:** TO CONFIRM against the current `PRODUCT.md` and `AGENTS.md`
+- **Status:** ACCEPTED (owner, 2026-11-13)
 - **Date:** 2026-10-16
 
 ## Context

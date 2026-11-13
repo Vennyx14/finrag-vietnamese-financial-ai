@@ -1,6 +1,6 @@
 # ADR-0003: External Research and Code Reuse Policy
 
-- **Status:** PROPOSED
+- **Status:** ACCEPTED (owner, 2026-11-13)
 - **Date:** 2026-10-16
 
 ## Context
