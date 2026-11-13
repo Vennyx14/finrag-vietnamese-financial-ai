@@ -224,3 +224,93 @@ class TestVerifier:
         result = app.program_executor.run(program)
         verdict = verify_program(program, result, "Nợ phải trả của ZQY năm 2024")
         assert verdict.status.value == "REJECTED"
+
+
+class TestFactItemCheck:
+    """The verifier checks each looked-up fact against the catalog line, not by re-resolving it."""
+
+    @staticmethod
+    def check(verdict, name):
+        return next(c for c in verdict.checks if c.check_name == name)
+
+    def test_correct_lines_pass(self, app):
+        from src.financial.program.verifier import verify_program
+
+        question = "Tỷ lệ nợ phải trả trên vốn chủ sở hữu của ZQX năm 2024"
+        program = plan_question(question)
+        verdict = verify_program(program, app.program_executor.run(program), question)
+        # #0 is a catalog line (300); #1 is the base metric equity (400 or 410).
+        assert self.check(verdict, "program_fact_item_#0").status.value == "PASS"
+        assert self.check(verdict, "program_fact_item_#1").status.value == "PASS"
+        assert verdict.status.value != "REJECTED"
+
+    def test_fact_of_another_line_is_rejected_even_when_arithmetic_agrees(self, app):
+        from src.financial.program.verifier import verify_program
+
+        question = "Nợ phải trả của ZQX năm 2024 là bao nhiêu?"
+        program = plan_question(question)
+        result = app.program_executor.run(program)
+        # Equity of the same company, year and scope, as a wrong resolver would pick it;
+        # the value follows the fact, so recomputation alone cannot see the error.
+        equity = app.program_executor.engine.resolve_fact("ZQX", 2024, "equity")
+        wrong = result.model_copy(update={"inputs": [equity], "value": equity.normalized_value})
+        verdict = verify_program(program, wrong, question)
+        assert self.check(verdict, "program_fact_item_#0").status.value == "FAIL"
+        assert verdict.status.value == "REJECTED"
+
+    def test_shared_line_code_of_another_statement_is_rejected(self, app):
+        from src.financial.program.verifier import verify_program
+
+        question = "Lợi nhuận gộp của ZQX năm 2024"
+        program = plan_question(question)
+        fact = app.program_executor.engine.resolve_fact("ZQX", 2024, "net_revenue")
+        # Line 20 of the cash-flow statement carries the same code as gross profit.
+        cash_flow = fact.model_copy(
+            update={"line_code": "20", "original_label": "Lưu chuyển tiền thuần từ hoạt động kinh doanh"}
+        )
+        result = app.program_executor.run(plan_question("Nợ phải trả của ZQX năm 2024"))
+        wrong = result.model_copy(update={"inputs": [cash_flow], "value": cash_flow.normalized_value})
+        verdict = verify_program(program, wrong, question)
+        assert self.check(verdict, "program_fact_item_#0").status.value == "FAIL"
+        assert verdict.status.value == "REJECTED"
+
+    def test_item_without_a_catalog_line_is_not_run_not_passed(self, app):
+        from src.financial.program.verifier import verify_program
+
+        question = "Nợ phải trả của ZQX năm 2024"
+        program = plan_question(question)
+        result = app.program_executor.run(program)
+        unknown = program.model_copy(
+            update={"steps": [program.steps[0].model_copy(update={"item": "not_in_catalog"})]}
+        )
+        verdict = verify_program(unknown, result, question)
+        assert self.check(verdict, "program_fact_item_#0").status.value == "NOT_RUN"
+
+
+class TestNegativeBaseWarning:
+    """The calculator's negative-base note on pct_change reaches the user as a warning."""
+
+    @staticmethod
+    def app_with_net_income_2023(tmp_path, value):
+        frame = build_mini_facts()
+        mask = (frame["ticker"] == "ZQX") & (frame["year"] == 2023) & (frame["line_code"] == "60")
+        assert mask.sum() == 1
+        frame.loc[mask, "value"] = value
+        path = tmp_path / "facts.parquet"
+        frame.to_parquet(path, index=False)
+        return FinRAGApplication(parquet_path=path)
+
+    def test_negative_base_gives_a_vietnamese_warning(self, tmp_path):
+        app = self.app_with_net_income_2023(tmp_path, -40_000_000_000.0)
+        response = app.ask("Tăng trưởng lợi nhuận sau thuế của ZQX năm 2024 so với năm 2023")
+        # (50bn - (-40bn)) / |-40bn|
+        assert response.calculation.value == pytest.approx(2.25)
+        assert response.status == ResponseStatus.WARNING
+        notes = [c for c in response.verification.checks if c.name == "calculation_warning"]
+        assert len(notes) == 1 and notes[0].status == "WARNING"
+        assert "kỳ gốc" in notes[0].message
+        assert notes[0].message in response.verification.warnings
+
+    def test_positive_base_has_no_calculation_warning(self, app):
+        response = app.ask("Tăng trưởng lợi nhuận sau thuế của ZQX năm 2024 so với năm 2023")
+        assert not [c for c in response.verification.checks if c.name == "calculation_warning"]
