@@ -97,10 +97,10 @@ LOOKALIKE_ITEM_NAMES = (
 
 def named_other_item(text_lower: str) -> Optional[str]:
     """Return the name of a non-base item the question names, or None."""
-    for phrase in LOOKALIKE_ITEM_NAMES:
-        if phrase in text_lower:
-            return phrase
     text = re.sub(r"\s+", " ", text_lower)
+    for phrase in LOOKALIKE_ITEM_NAMES:
+        if phrase in text:
+            return phrase
     for phrase, name in _CATALOG_PHRASES:
         if phrase in text:
             if name in _OTHER_ITEM_NAMES:

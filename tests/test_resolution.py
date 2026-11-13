@@ -194,6 +194,8 @@ class TestLookalikeItemNamesRefuse:
             "Lợi nhuận sau thuế của cổ đông không kiểm soát của FPT năm 2024",
             "Vòng quay vốn chủ sở hữu của CTCP Tập đoàn Hoa Sen năm 2019 là bao nhiêu lần?",
             "Vòng quay tổng tài sản của FPT năm 2024",
+            # Repeated spaces inside a listed name do not hide it.
+            "Lợi nhuận  được chia của FPT năm 2024",
         ],
     )
     def test_lookalike_item_names_refuse(self, q):
