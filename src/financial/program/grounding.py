@@ -46,6 +46,9 @@ from src.pipeline.query import (
 )
 
 AGGREGATE_OPERATIONS = {"sum", "avg", "max", "min", "argmax", "argmin"}
+# Catalog keys the LLM may plan with; a question naming another catalog item (LAYER3_EXCLUDED_ITEMS)
+# could only get a plan that leaves it out, which check_plan rejects.
+_LLM_ITEM_KEYS = frozenset(canonical_item(key) for key in PLAN_ITEMS.values())
 
 # Words and units layer 3 accepts beyond the template planner's lists. Each is
 # harmless wherever it stands. A word that can change what is asked (for example
@@ -166,7 +169,8 @@ def gate_reason(question: str, tickers_with_facts: Optional[AbstractSet[str]] = 
     """Return why no plan could pass the checks for this question, or None if the LLM may be asked.
 
     The order is fixed so the reason is reproducible: company, data, statement
-    template, year, stated period, catalog item, stray number, unexplained word.
+    template, year, stated period, catalog item, stray number, unexplained word, catalog item
+    not offered to the LLM.
     """
     companies = extract_all_tickers(question)
     if not companies:
@@ -186,6 +190,8 @@ def gate_reason(question: str, tickers_with_facts: Optional[AbstractSet[str]] = 
         return "numeric_literal"
     if parse.unexplained:
         return "unexplained_words"
+    if any(item not in _LLM_ITEM_KEYS for item in parse.items):
+        return "item_not_offered_to_llm"
     return None
 
 

@@ -35,19 +35,19 @@ LINE_ITEMS: List[LineItem] = [
     LineItem("operating_profit", "Lợi nhuận thuần từ hoạt động kinh doanh", "30", INCOME_STATEMENT, ("hoạt động kinh doanh",), ("lợi nhuận thuần từ hoạt động kinh doanh",)),
     LineItem("other_income", "Thu nhập khác", "31", INCOME_STATEMENT, ("khác",), ("thu nhập khác",)),
     LineItem("other_expense", "Chi phí khác", "32", INCOME_STATEMENT, ("khác",), ("chi phí khác",)),
-    LineItem("other_profit", "Lợi nhuận khác", "40", INCOME_STATEMENT, ("khác",), ("lợi nhuận khác",)),
+    LineItem("other_profit", "Lợi nhuận khác", "40", INCOME_STATEMENT, ("khác",), ("lợi nhuận khác", "thu nhập thuần từ hoạt động khác", "thu nhập khác thuần", "lợi nhuận khác thuần")),
     LineItem("profit_before_tax", "Tổng lợi nhuận kế toán trước thuế", "50", INCOME_STATEMENT, ("trước thuế",), ("tổng lợi nhuận kế toán trước thuế", "lợi nhuận kế toán trước thuế", "lợi nhuận trước thuế", "lntt")),
-    LineItem("current_tax", "Chi phí thuế TNDN hiện hành", "51", INCOME_STATEMENT, ("hiện hành",), ("chi phí thuế tndn hiện hành", "chi phí thuế thu nhập doanh nghiệp hiện hành")),
+    LineItem("current_tax", "Chi phí thuế TNDN hiện hành", "51", INCOME_STATEMENT, ("hiện hành",), ("chi phí thuế tndn hiện hành", "chi phí thuế thu nhập doanh nghiệp hiện hành", "chi phí thuế thu nhập hiện hành", "chi phí thuế hiện hành")),
     LineItem("basic_eps", "Lãi cơ bản trên cổ phiếu", "70", INCOME_STATEMENT, ("cổ phiếu",), ("lãi cơ bản trên cổ phiếu", "lãi cơ bản trên mỗi cổ phiếu")),
     LineItem("current_assets", "Tài sản ngắn hạn", "100", BALANCE_SHEET, ("ngắn hạn",), ("tổng tài sản ngắn hạn", "tài sản ngắn hạn")),
     LineItem("cash_and_equivalents", "Tiền và các khoản tương đương tiền", "110", BALANCE_SHEET, ("tiền",), ("tiền và các khoản tương đương tiền", "tiền và tương đương tiền")),
     LineItem("short_term_receivables", "Các khoản phải thu ngắn hạn", "130", BALANCE_SHEET, ("phải thu",), ("các khoản phải thu ngắn hạn",)),
-    LineItem("trade_receivables", "Phải thu ngắn hạn của khách hàng", "131", BALANCE_SHEET, ("khách hàng",), ("phải thu ngắn hạn của khách hàng",)),
+    LineItem("trade_receivables", "Phải thu ngắn hạn của khách hàng", "131", BALANCE_SHEET, ("khách hàng",), ("phải thu ngắn hạn của khách hàng", "phải thu khách hàng ngắn hạn")),
     LineItem("supplier_prepayments", "Trả trước cho người bán ngắn hạn", "132", BALANCE_SHEET, ("trả trước",), ("trả trước cho người bán ngắn hạn", "tiền trả trước cho người bán ngắn hạn")),
     LineItem("inventories", "Hàng tồn kho", "140", BALANCE_SHEET, ("tồn kho",), ("hàng tồn kho",)),
     LineItem("non_current_assets", "Tài sản dài hạn", "200", BALANCE_SHEET, ("dài hạn",), ("tổng tài sản dài hạn", "tài sản dài hạn")),
     LineItem("fixed_assets", "Tài sản cố định", "220", BALANCE_SHEET, ("cố định",), ("tài sản cố định",)),
-    LineItem("tangible_fixed_assets", "Tài sản cố định hữu hình", "221", BALANCE_SHEET, ("hữu hình",), ("tài sản cố định hữu hình",)),
+    LineItem("tangible_fixed_assets", "Tài sản cố định hữu hình", "221", BALANCE_SHEET, ("hữu hình",), ("tài sản cố định hữu hình", "tscđ hữu hình")),
     LineItem("intangible_fixed_assets", "Tài sản cố định vô hình", "227", BALANCE_SHEET, ("vô hình",), ("tài sản cố định vô hình",)),
     LineItem("total_liabilities", "Nợ phải trả", "300", BALANCE_SHEET, ("phải trả",), ("tổng nợ phải trả", "nợ phải trả")),
     LineItem("current_liabilities", "Nợ ngắn hạn", "310", BALANCE_SHEET, ("ngắn hạn",), ("nợ ngắn hạn",)),
@@ -58,9 +58,28 @@ LINE_ITEMS: List[LineItem] = [
     LineItem("unearned_revenue_long", "Doanh thu chưa thực hiện dài hạn", "336", BALANCE_SHEET, ("chưa thực hiện",), ("doanh thu chưa thực hiện dài hạn",)),
     LineItem("non_current_liabilities", "Nợ dài hạn", "330", BALANCE_SHEET, ("dài hạn",), ("nợ dài hạn",)),
     LineItem("long_term_borrowings", "Vay và nợ thuê tài chính dài hạn", "338", BALANCE_SHEET, ("vay",), ("vay và nợ thuê tài chính dài hạn", "vay dài hạn")),
-    LineItem("contributed_capital", "Vốn góp của chủ sở hữu", "411", BALANCE_SHEET, ("vốn",), ("vốn góp của chủ sở hữu",)),
-    LineItem("retained_earnings", "Lợi nhuận sau thuế chưa phân phối", "421", BALANCE_SHEET, ("chưa phân phối",), ("lợi nhuận sau thuế chưa phân phối",)),
+    LineItem("contributed_capital", "Vốn góp của chủ sở hữu", "411", BALANCE_SHEET, ("vốn",), ("vốn góp của chủ sở hữu", "vốn cổ phần")),
+    LineItem("retained_earnings", "Lợi nhuận sau thuế chưa phân phối", "421", BALANCE_SHEET, ("chưa phân phối",), ("lợi nhuận sau thuế chưa phân phối", "lợi nhuận chưa phân phối")),
     LineItem("non_controlling_interests", "Lợi ích cổ đông không kiểm soát", "429", BALANCE_SHEET, ("không kiểm soát",), ("lợi ích cổ đông không kiểm soát",)),
+    # Plan step P4.3 (owner approval 2026-11-14). Label words also keep out the rows that
+    # older templates print under the same codes (for example 322 "Thuế và các khoản phải
+    # nộp Nhà nước", 230 "Chi phí xây dựng cơ bản dở dang", 252 "Chi phí trả trước dài hạn").
+    LineItem("other_short_term_receivables", "Phải thu ngắn hạn khác", "136", BALANCE_SHEET, ("phải thu", "khác"), ("các khoản phải thu ngắn hạn khác", "các khoản phải thu khác ngắn hạn", "phải thu ngắn hạn khác", "phải thu khác ngắn hạn")),
+    LineItem("prepaid_expenses_short", "Chi phí trả trước ngắn hạn", "151", BALANCE_SHEET, ("trả trước",), ("chi phí trả trước ngắn hạn",)),
+    LineItem("long_term_prepayments_to_suppliers", "Trả trước cho người bán dài hạn", "212", BALANCE_SHEET, ("người bán",), ("trả trước cho người bán dài hạn", "tiền trả trước cho người bán dài hạn")),
+    # Line 230 is the net book value; its cost (231) and accumulated depreciation (232) are not in the catalog.
+    LineItem("investment_property", "Bất động sản đầu tư", "230", BALANCE_SHEET, ("động sản",), ("bất động sản đầu tư",)),
+    LineItem("construction_in_progress", "Chi phí xây dựng cơ bản dở dang", "242", BALANCE_SHEET, ("xây dựng",), ("chi phí xây dựng cơ bản đang dở dang", "chi phí xây dựng cơ bản dở dang", "xây dựng cơ bản đang dở dang", "xây dựng cơ bản dở dang")),
+    LineItem("long_term_financial_investments", "Đầu tư tài chính dài hạn", "250", BALANCE_SHEET, ("tài chính",), ("các khoản đầu tư tài chính dài hạn", "đầu tư tài chính dài hạn")),
+    LineItem("investment_in_subsidiaries", "Đầu tư vào công ty con", "251", BALANCE_SHEET, ("công ty con",), ("đầu tư vào các công ty con", "đầu tư vào công ty con")),
+    LineItem("investments_in_associates", "Đầu tư vào công ty liên doanh, liên kết", "252", BALANCE_SHEET, ("liên",), ("đầu tư vào các công ty liên doanh, liên kết", "đầu tư vào công ty liên doanh, liên kết", "đầu tư vào công ty liên doanh và liên kết", "đầu tư vào công ty liên doanh liên kết", "đầu tư liên doanh, liên kết")),
+    LineItem("prepaid_expenses_long", "Chi phí trả trước dài hạn", "261", BALANCE_SHEET, ("trả trước",), ("chi phí trả trước dài hạn",)),
+    LineItem("deferred_tax_assets", "Tài sản thuế thu nhập hoãn lại", "262", BALANCE_SHEET, ("hoãn lại",), ("tài sản thuế thu nhập doanh nghiệp hoãn lại", "tài sản thuế thu nhập hoãn lại", "tài sản thuế hoãn lại")),
+    LineItem("goodwill", "Lợi thế thương mại", "269", BALANCE_SHEET, ("thương mại",), ("lợi thế thương mại",)),
+    # Line 313 is the total; the corporate income tax payable inside it is a note figure.
+    LineItem("taxes_payable_to_state", "Thuế và các khoản phải nộp Nhà nước", "313", BALANCE_SHEET, ("nhà nước",), ("thuế và các khoản phải nộp ngân sách nhà nước", "thuế và các khoản khác phải nộp nhà nước", "thuế và các khoản phải nộp nhà nước", "thuế phải nộp ngân sách nhà nước", "thuế phải nộp nhà nước")),
+    LineItem("bonus_welfare_fund", "Quỹ khen thưởng, phúc lợi", "322", BALANCE_SHEET, ("khen thưởng",), ("quỹ khen thưởng, phúc lợi", "quỹ khen thưởng và phúc lợi", "quỹ khen thưởng phúc lợi")),
+    LineItem("total_liabilities_and_equity", "Tổng cộng nguồn vốn", "440", BALANCE_SHEET, ("nguồn vốn",), ("tổng cộng nguồn vốn", "tổng nguồn vốn")),
     LineItem("operating_cash_flow", "Lưu chuyển tiền thuần từ hoạt động kinh doanh", "20", CASH_FLOW, ("lưu chuyển",), ("lưu chuyển tiền thuần từ hoạt động kinh doanh",)),
     LineItem("investing_cash_flow", "Lưu chuyển tiền thuần từ hoạt động đầu tư", "30", CASH_FLOW, ("lưu chuyển",), ("lưu chuyển tiền thuần từ hoạt động đầu tư",)),
     LineItem("financing_cash_flow", "Lưu chuyển tiền thuần từ hoạt động tài chính", "40", CASH_FLOW, ("lưu chuyển",), ("lưu chuyển tiền thuần từ hoạt động tài chính",)),
@@ -78,6 +97,10 @@ BASE_PHRASES: Dict[str, Tuple[str, ...]] = {
 # decision 2026-11-11, K45): "lợi nhuận trên mỗi cổ phiếu", "EPS" and the like are basic EPS.
 # Diluted EPS ("suy giảm", "pha loãng") is not covered: those words stay unexplained.
 EPS_ALIAS_ASSUMPTION = "Hiểu là lãi cơ bản trên cổ phiếu (Mã số 70), không phải lãi suy giảm trên cổ phiếu."
+ASSOCIATES_ALIAS_ASSUMPTION = (
+    "Hiểu là dòng Đầu tư vào công ty liên doanh, liên kết (Mã số 252); "
+    "dòng này gộp cả khoản đầu tư vào công ty liên doanh và công ty liên kết."
+)
 ITEM_ALIASES: List[Tuple[str, str, str]] = [
     (
         r"\b(?:lợi nhuận|lãi|thu nhập)(?: sau thuế)? trên (?:mỗi |một )?cổ phiếu(?: phổ thông)?(?: đang lưu hành)?(?: cơ bản)?(?!\w)",
@@ -85,6 +108,9 @@ ITEM_ALIASES: List[Tuple[str, str, str]] = [
         EPS_ALIAS_ASSUMPTION,
     ),
     (r"\beps\b", "basic_eps", EPS_ALIAS_ASSUMPTION),
+    # Owner decision 2026-11-14 (P4.3): "đầu tư vào công ty liên kết" is read as line 252,
+    # which also holds joint ventures; the answer says so.
+    (r"\bđầu tư vào (?:các )?công ty liên kết\b", "investments_in_associates", ASSOCIATES_ALIAS_ASSUMPTION),
 ]
 # A bare profit word asked in đồng per share is basic EPS too; matched only after the catalog
 # phrases, so "lợi nhuận sau thuế ... đồng/cổ phiếu" (an amount per share) is not.
@@ -120,11 +146,23 @@ COMPOSITE_ITEMS: Dict[str, Tuple[str, Tuple[str, str], str]] = {
     ),
 }
 
+# Lines added in plan step P4.3 are not offered to the layer-3 LLM planner yet: its prompt
+# lists PLAN_ITEMS, so offering them would change the prompt, and every reply measured so far
+# was given to the current prompt. The layer-3 gate keeps questions that name them away from
+# the LLM (grounding.gate_reason).
+LAYER3_EXCLUDED_ITEMS = frozenset({
+    "other_short_term_receivables", "prepaid_expenses_short", "long_term_prepayments_to_suppliers",
+    "investment_property", "construction_in_progress", "long_term_financial_investments",
+    "investment_in_subsidiaries", "investments_in_associates", "prepaid_expenses_long",
+    "deferred_tax_assets", "goodwill", "taxes_payable_to_state", "bonus_welfare_fund",
+    "total_liabilities_and_equity",
+})
+
 # IDs the layer-3 LLM planner may use, mapped to the catalog key the template planner
 # builds programs from. Derived and composite items get ASCII IDs; their aliases in
 # DERIVED_ITEMS (for example the long Vietnamese name of ROE) are the same item.
 PLAN_ITEMS: Dict[str, str] = {
-    **{item.name: item.name for item in LINE_ITEMS},
+    **{item.name: item.name for item in LINE_ITEMS if item.name not in LAYER3_EXCLUDED_ITEMS},
     **{name: name for name in BASE_PHRASES},
     "roe": "roe",
     "roa": "roa",
