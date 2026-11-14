@@ -1,6 +1,7 @@
 """Generic program verifier. It recomputes with its own arithmetic and re-reads the question."""
 
 import math
+import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from src.financial.metrics import _DEFAULT_METRICS
@@ -59,6 +60,67 @@ def _expected_label(step: ProgramStep, values: Dict[str, float]) -> Optional[str
     best = ranked[0][0]
     tied = [label for value, label in ranked if math.isclose(value, best, rel_tol=RELATIVE_TOLERANCE)]
     return tied[0] if len(tied) == 1 else None
+
+
+# Direction words the verifier reads from the question itself. They are kept apart from the
+# planner's lists (and include wordings the planner does not accept), so a planner that
+# picked the wrong direction is caught. It is still a reading of words: a PASS does not
+# show that the answer is what the asker meant.
+_ASKS_HIGHER = re.compile(r"\b(cao hơn|lớn hơn|nhiều hơn|cao nhất|lớn nhất|nhiều nhất)\b")
+_ASKS_LOWER = re.compile(r"\b(thấp hơn|nhỏ hơn|bé hơn|ít hơn|kém hơn|thấp nhất|nhỏ nhất|ít nhất)\b")
+
+
+def _lookups_under(program: Program, step_id: str) -> List[ProgramStep]:
+    step = program.step(step_id)
+    if step.op == "lookup":
+        return [step]
+    return [lookup for operand in step.operands for lookup in _lookups_under(program, operand)]
+
+
+def _label_fits(label: str, lookup: ProgramStep) -> bool:
+    """A company label names the lookup's company; a year label its year (or, for an
+    opening balance read from the year before, the next year)."""
+    if label.isdigit():
+        return lookup.year is not None and int(label) in (lookup.year, lookup.year + 1)
+    return lookup.ticker == label
+
+
+def _check_selection_question(
+    step: ProgramStep, program: Program, question: str, checks: List[VerificationCheck], errors: List[str]
+) -> None:
+    """Re-read the question for the direction, and tie each label to the facts under its operand."""
+    text = re.sub(r"\s+", " ", question.lower())
+    higher, lower = bool(_ASKS_HIGHER.search(text)), bool(_ASKS_LOWER.search(text))
+    if higher == lower:
+        checks.append(
+            VerificationCheck(
+                check_name="program_selection_direction",
+                status=CheckStatus.NOT_RUN,
+                severity=CheckSeverity.CRITICAL,
+                message="The question names no single direction (higher or lower); the choice of "
+                f"{step.op} is not checked against it.",
+            )
+        )
+    else:
+        expected = "argmax" if higher else "argmin"
+        _check(
+            "program_selection_direction",
+            step.op == expected,
+            f"The question asks for the {'higher' if higher else 'lower'} value; the program uses {step.op}.",
+            checks, errors,
+        )
+    mismatched = [
+        label
+        for operand, label in zip(step.operands, step.labels)
+        if not all(_label_fits(label, lookup) for lookup in _lookups_under(program, operand))
+    ]
+    _check(
+        "program_selection_label_facts",
+        len(step.labels) == len(step.operands) and not mismatched,
+        "Each label names the company or year of the facts under its operand."
+        if not mismatched else f"Labels {mismatched} do not name the facts under their operands.",
+        checks, errors,
+    )
 
 
 def _check_selection(
@@ -193,6 +255,9 @@ def verify_program(
             checks, errors,
         )
         _check_selection(program, result, values, checks, errors)
+    final = program.step(program.final_step_id)
+    if final.op in SELECTION_OPERATIONS:
+        _check_selection_question(final, program, question, checks, errors)
 
     # Independent re-read of the question, not of the program it produced.
     asked_tickers = set(extract_all_tickers(question))

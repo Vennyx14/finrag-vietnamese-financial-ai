@@ -15,7 +15,7 @@ from scripts.make_mini_fixture import build_mini_facts
 from src.application.models import CalculationDTO, ErrorCategory, ResponseStatus
 from src.application.service import FinRAGApplication
 from src.financial.program.grounding import gate_reason
-from src.financial.program.planner import plan_question
+from src.financial.program.planner import NO_DIRECTION_ASSUMPTION, plan_question
 from src.financial.program.verifier import verify_program
 
 PARQUET_PATH = Path(__file__).resolve().parent.parent / "data" / "processed" / "financial_facts.parquet"
@@ -57,6 +57,12 @@ def app(tmp_path_factory):
             # Per-share amounts in đồng per share.
             _row("ZQX", 50, "70", "Lãi cơ bản trên cổ phiếu", 3_903, "VND"),
             _row("ZQY", 3, "70", "Lãi cơ bản trên cổ phiếu", 2_500, "VND"),
+            # Losses: -30bn (in millions) and -80bn; the bigger loss is the lower value.
+            _row("ZQY", 4, "60", "Lợi nhuận sau thuế thu nhập doanh nghiệp", -30_000, "triệu VND"),
+            _row("ZQV", 0, "60", "Lợi nhuận sau thuế thu nhập doanh nghiệp", -80_000_000_000, "VND"),
+            # Cost of goods sold, one printed negative: compared by magnitude, 300bn > 200bn.
+            _row("ZQX", 51, "11", "Giá vốn hàng bán", -300_000_000_000, "VND"),
+            _row("ZQY", 5, "11", "Giá vốn hàng bán", 200_000, "triệu VND"),
         ]
     )
     path = tmp_path_factory.mktemp("compare") / "facts.parquet"
@@ -89,6 +95,28 @@ class TestPlanner:
         assert program.steps[-1].labels == ["ZQX", "ZQY"]
 
     @pytest.mark.parametrize(
+        "word, final_op",
+        [
+            ("cao hơn", "argmax"),
+            ("lớn hơn", "argmax"),
+            ("nhiều hơn", "argmax"),
+            ("thấp hơn", "argmin"),
+            ("nhỏ hơn", "argmin"),
+            ("bé hơn", "argmin"),
+            ("ít hơn", "argmin"),
+        ],
+    )
+    def test_each_direction_word(self, word, final_op):
+        program = plan_question(f"Công ty nào có doanh thu thuần {word} năm 2024, ZQX hay ZQY?")
+        assert program.steps[-1].op == final_op
+
+    def test_compare_without_direction_records_its_assumption(self):
+        program = plan_question("So sánh doanh thu thuần của ZQX và ZQY năm 2024")
+        assert NO_DIRECTION_ASSUMPTION in program.assumptions
+        directed = plan_question("Công ty nào có doanh thu thuần cao hơn năm 2024, ZQX hay ZQY?")
+        assert NO_DIRECTION_ASSUMPTION not in directed.assumptions
+
+    @pytest.mark.parametrize(
         "question",
         [
             "Chênh lệch doanh thu thuần của ZQX và ZQY năm 2024",
@@ -110,6 +138,13 @@ class TestPlanner:
             "So sánh doanh thu thuần của ZQX và ZQY năm 2023 và 2024",
             # Both directions named.
             "Công ty nào có doanh thu thuần cao hơn hay thấp hơn năm 2024, ZQX hay ZQY?",
+            # A threshold or a multiple is not a choice between the two companies.
+            "Công ty nào có doanh thu thuần lớn hơn 200.000 tỷ đồng năm 2024, ZQX hay ZQY?",
+            "So sánh doanh thu thuần của ZQX và ZQY năm 2024 với mức 200.000 tỷ đồng",
+            "Công ty nào có doanh thu thuần cao hơn 2 lần năm 2024, ZQX hay ZQY?",
+            # Which year, written without "hay"; and which company plus by how much.
+            "Năm nào ZQX có doanh thu thuần cao hơn giữa 2023 và 2024?",
+            "Công ty nào có doanh thu thuần cao hơn năm 2024 giữa ZQX và ZQY, và cao hơn bao nhiêu?",
         ],
     )
     def test_other_comparisons_get_no_program(self, question):
@@ -160,6 +195,26 @@ class TestThroughAsk:
         assert response.calculation.unit == "VND/share"
         assert response.calculation.formatted_value == "3.903 đồng/cổ phiếu"
 
+    def test_compare_without_direction_shows_its_assumption(self, app):
+        response = app.ask("So sánh doanh thu thuần của ZQX và ZQY năm 2024")
+        assert response.status == ResponseStatus.WARNING
+        assert NO_DIRECTION_ASSUMPTION in response.verification.warnings
+        assert check(response, "program_selection_direction").status == "NOT_RUN"
+
+    def test_losses_compare_by_signed_value(self, app):
+        lower = app.ask("Giữa ZQY và ZQV, công ty nào có lợi nhuận sau thuế thấp hơn năm 2024?")
+        assert lower.calculation.answer_label == "ZQV"
+        assert lower.calculation.value == -80_000_000_000.0
+        higher = app.ask("Giữa ZQY và ZQV, công ty nào có lợi nhuận sau thuế cao hơn năm 2024?")
+        assert higher.calculation.answer_label == "ZQY"
+        assert higher.calculation.value == -30_000_000_000.0
+
+    def test_expense_compares_by_magnitude(self, app):
+        response = app.ask("Công ty nào có giá vốn hàng bán cao hơn năm 2024, ZQX hay ZQY?")
+        assert response.calculation.answer_label == "ZQX"
+        assert response.calculation.value == 300_000_000_000.0
+        assert sorted(e.value for e in response.evidence) == [-300_000_000_000.0, 200_000.0]
+
     def test_difference_wording_still_returns_the_signed_difference(self, app):
         response = app.ask("Chênh lệch doanh thu thuần của ZQX và ZQY năm 2024")
         assert response.calculation.value == -200_000_000_000.0
@@ -184,6 +239,37 @@ class TestVerifier:
         result = app.program_executor.run(program)
         tampered = result.model_copy(update={"answer_label": "ZQX", "warnings": []})
         assert verify_program(program, tampered, question).status.value == "REJECTED"
+
+    def test_direction_is_read_from_the_question(self, app):
+        # A program that picks the higher value for a question asking for the lower one.
+        program = plan_question(self.QUESTION)
+        result = app.program_executor.run(program)
+        question = "Công ty nào có doanh thu thuần thấp hơn năm 2024, ZQX hay ZQY?"
+        verdict = verify_program(program, result, question)
+        direction = next(c for c in verdict.checks if c.check_name == "program_selection_direction")
+        assert direction.status.value == "FAIL"
+        assert verdict.status.value == "REJECTED"
+
+    def test_direction_passes_when_it_matches(self, app):
+        # A PASS only says the direction word and the operation agree, not that the answer is right.
+        program = plan_question(self.QUESTION)
+        verdict = verify_program(program, app.program_executor.run(program), self.QUESTION)
+        direction = next(c for c in verdict.checks if c.check_name == "program_selection_direction")
+        assert direction.status.value == "PASS"
+
+    def test_labels_must_name_the_facts_under_their_operands(self, app):
+        program = plan_question(self.QUESTION)
+        final = program.steps[-1]
+        swapped = program.model_copy(
+            update={"steps": program.steps[:-1] + [final.model_copy(update={"labels": ["ZQY", "ZQX"]})]}
+        )
+        # The executor names the label of the larger operand, which the swap made wrong.
+        result = app.program_executor.run(swapped)
+        assert result.answer_label == "ZQX"
+        verdict = verify_program(swapped, result, self.QUESTION)
+        facts = next(c for c in verdict.checks if c.check_name == "program_selection_label_facts")
+        assert facts.status.value == "FAIL"
+        assert verdict.status.value == "REJECTED"
 
     def test_unknown_unit_input_is_rejected(self, app):
         program = plan_question(self.QUESTION)
@@ -226,6 +312,17 @@ class TestK42RealData:
         assert not response.calculation.metric.startswith("Chênh lệch")
         assert response.calculation.answer_label == "HPG"
         assert sorted(e.ticker for e in response.evidence) == ["FPT", "HPG"]
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Công ty nào có doanh thu thuần lớn hơn 200.000 tỷ đồng năm 2024, FPT hay HPG?",
+            "So sánh doanh thu thuần của FPT và HPG năm 2024 với mức 200.000 tỷ đồng",
+            "Công ty nào có doanh thu thuần cao hơn 2 lần năm 2024, FPT hay HPG?",
+        ],
+    )
+    def test_threshold_questions_are_refused(self, real_app, question):
+        assert real_app.ask(question).status == ResponseStatus.ERROR
 
     def test_plain_difference_is_kept(self, real_app):
         response = real_app.ask("Chênh lệch doanh thu thuần của FPT và HPG năm 2024")

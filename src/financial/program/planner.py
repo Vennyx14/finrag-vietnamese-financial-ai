@@ -54,10 +54,13 @@ MAX_WORDS = re.compile(r"\b(cao nhất|lớn nhất)\b")
 MIN_WORDS = re.compile(r"\b(thấp nhất|nhỏ nhất)\b")
 WHICH_WORDS = re.compile(r"\b(năm nào|công ty nào|doanh nghiệp nào|mã nào)\b")
 # P4.1: "which is higher/lower" or "so sánh" asks to pick one of two companies (K42), not
-# for their difference. These words are read here only, not by layer 3's independent
-# reading (grounding.py), so the questions layer 3 may receive are unchanged.
+# for their difference. "so sánh" and "hay" are read here only, not by layer 3's gate
+# (grounding.py). A "nào ... cao hơn" question this planner now refuses (which year, or
+# which company and by how much) used to get a difference here; with layer 3 on, it now
+# passes the gate and goes to the LLM, whose plan is then checked by check_plan.
 COMPARE_WORDS = re.compile(r"\bso sánh\b")
 HIGHER_WORDS = re.compile(r"\b(cao hơn|nhiều hơn|lớn hơn)\b")
+NO_DIRECTION_ASSUMPTION = "Câu hỏi không nêu chiều so sánh; hiển thị công ty có giá trị cao hơn."
 DIFF_ONLY_WORDS = re.compile(r"\b(chênh lệch|hiệu số|biến động|thay đổi)\b")
 AMOUNT_WORDS = re.compile(r"\b(bao nhiêu|mấy)\b")
 CHOICE_WORDS = re.compile(r"\bhay\b")  # "FPT hay HPG": the two choices of a "nào" question
@@ -105,6 +108,7 @@ class Intent(NamedTuple):
     assumptions: Tuple[str, ...] = ()
     separate_sum: bool = False
     asks_amount: bool = False
+    numbers: Tuple[str, ...] = ()
 
 
 def _blank_companies(text: str, companies: List[str]) -> str:
@@ -219,9 +223,11 @@ def parse_intent(question: str) -> Optional[Intent]:
     words = re.findall(r"[^\W\d_]+", text)
     residual = [word for word in words if word not in FILLER_WORDS]
     unique_periods = list(dict.fromkeys(periods))
+    # A number left after the periods, as in "lớn hơn 200.000 tỷ đồng" or "cao hơn 2 lần".
+    numbers = tuple(re.findall(r"\d+", text))
     return Intent(
         companies, unique_periods, items, scope, operation_text, residual, tuple(assumptions), separate_sum,
-        asks_amount,
+        asks_amount, numbers,
     )
 
 
@@ -288,6 +294,8 @@ def _compare(intent: Intent, item: str, builder: _Builder) -> Optional[Program]:
     other_operations = (DIFF_ONLY_WORDS, GROWTH_WORDS, AVG_WORDS, MAX_WORDS, MIN_WORDS, RATIO_WORDS)
     if intent.asks_amount or intent.separate_sum or any(words.search(text) for words in other_operations):
         return None
+    if not lower and not HIGHER_WORDS.search(text):
+        builder.assumptions.append(NO_DIRECTION_ASSUMPTION)
     across, labels = _across(intent, item)
     operands = [builder.value(item, company, period) for company, period in across]
     final = builder.add("argmin" if lower else "argmax", operands=operands, labels=labels)
@@ -376,7 +384,7 @@ def _plan(intent: Intent) -> Optional[Program]:
 def plan_question(question: str) -> Optional[Program]:
     """Return a program for the question, or None when any part is unexplained."""
     intent = parse_intent(question)
-    if intent is None or intent.residual or not intent.items:
+    if intent is None or intent.residual or intent.numbers or not intent.items:
         return None
     # Catalog line codes follow Circular 200; securities firms and insurers use them for other lines (K46).
     if any(company in OTHER_TEMPLATE_TICKERS for company in intent.companies):
