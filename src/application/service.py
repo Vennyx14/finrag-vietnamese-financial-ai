@@ -28,7 +28,7 @@ from src.application.models import (
     format_metric_value,
     format_vnd,
 )
-from src.financial.calculator import InvalidNumericValueError, ZeroDenominatorError
+from src.financial.calculator import InvalidNumericValueError, UnitMismatchError, ZeroDenominatorError
 from src.financial.metrics import MetricRegistry, default_metric_registry
 from src.financial.program.catalog import build_extended_registry
 from src.financial.program.executor import ProgramExecutor
@@ -467,7 +467,7 @@ class FinRAGApplication:
                 latency_ms=round((time.time() - t0) * 1000, 2),
                 is_trusted=False,
             )
-        except (ZeroDenominatorError, InvalidNumericValueError) as e:
+        except (ZeroDenominatorError, InvalidNumericValueError, UnitMismatchError) as e:
             return FinRAGResponse(
                 query=raw_query,
                 status=ResponseStatus.ERROR,

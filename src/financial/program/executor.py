@@ -1,8 +1,14 @@
 """Execute a program with the tested fact resolver and arithmetic. No generated code runs."""
 
-from typing import Dict, List
+import math
+from typing import Dict, List, Optional
 
-from src.financial.calculator import compute_difference, compute_percentage_change, compute_ratio
+from src.financial.calculator import (
+    UnitMismatchError,
+    compute_difference,
+    compute_percentage_change,
+    compute_ratio,
+)
 from src.financial.program.catalog import EXPENSE_ITEMS
 from src.financial.program.models import Program, ProgramStep, SELECTION_OPERATIONS
 from src.financial.reasoning import FinancialReasoningEngine
@@ -20,6 +26,29 @@ NEGATIVE_BASE_WARNING = (
     "Giá trị kỳ gốc là số âm, nên tỷ lệ thay đổi được tính theo quy ước "
     "(kỳ này − kỳ gốc) ÷ |kỳ gốc|; cần đọc dấu của kết quả thận trọng."
 )
+
+
+# A choice is made only between amounts whose scale is known (P4.1).
+UNKNOWN_UNIT_MESSAGE = (
+    "Đơn vị của số liệu {fact_id} không xác định được, nên không so sánh được các giá trị."
+)
+# Ties within this relative tolerance name no winner.
+TIE_RELATIVE_TOLERANCE = 1e-9
+
+
+def selection_winners(values: List[float], highest: bool) -> List[int]:
+    """Indexes of every operand equal to the extreme value; more than one is a tie."""
+    best = max(values) if highest else min(values)
+    return [i for i, value in enumerate(values) if math.isclose(value, best, rel_tol=TIE_RELATIVE_TOLERANCE)]
+
+
+def _selection_label(step: ProgramStep, values: List[float], warnings: List[str]) -> Optional[str]:
+    winners = selection_winners(values, step.op == "argmax")
+    if len(winners) == 1:
+        return step.labels[winners[0]]
+    tied = " và ".join(step.labels[i] for i in winners)
+    warnings.append(f"Giá trị của {tied} bằng nhau, nên không có lựa chọn nào {'cao' if step.op == 'argmax' else 'thấp'} hơn.")
+    return None
 
 
 def _compute(step: ProgramStep, values: List[float], warnings: List[str]) -> float:
@@ -77,9 +106,13 @@ class ProgramExecutor:
                 continue
 
             operands = [values[operand] for operand in step.operands]
+            if step.op in SELECTION_OPERATIONS:
+                unknown = next((fact for fact in inputs if fact.unit_status == "unknown"), None)
+                if unknown is not None:
+                    raise UnitMismatchError(UNKNOWN_UNIT_MESSAGE.format(fact_id=unknown.fact_id))
             values[step.step_id] = _compute(step, operands, warnings)
             if step.op in SELECTION_OPERATIONS:
-                answer_label = step.labels[operands.index(values[step.step_id])]
+                answer_label = _selection_label(step, operands, warnings)
             trace.append(
                 CalculationStep(
                     step_id=step.step_id,

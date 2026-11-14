@@ -67,6 +67,10 @@ def format_metric_value(value: Optional[float], unit: str, operation: str = "ide
         compact = f"{pct:.2f}%"
         raw = f"{value:.6f} (raw ratio)"
         return (compact, raw)
+    elif unit == "VND/share":
+        # Per-share amounts (EPS) in đồng per share, with Vietnamese digit grouping.
+        compact = f"{value:,.0f}".replace(",", ".") + " đồng/cổ phiếu"
+        return (compact, f"{value} đồng/cổ phiếu")
     return (f"{value:.4f}", f"{value}")
 
 

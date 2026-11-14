@@ -53,6 +53,16 @@ SUM_WORDS = re.compile(r"\b(tổng cộng|tổng|tích lũy|lũy kế)\b")
 MAX_WORDS = re.compile(r"\b(cao nhất|lớn nhất)\b")
 MIN_WORDS = re.compile(r"\b(thấp nhất|nhỏ nhất)\b")
 WHICH_WORDS = re.compile(r"\b(năm nào|công ty nào|doanh nghiệp nào|mã nào)\b")
+# P4.1: "which is higher/lower" or "so sánh" asks to pick one of two companies (K42), not
+# for their difference. These words are read here only, not by layer 3's independent
+# reading (grounding.py), so the questions layer 3 may receive are unchanged.
+COMPARE_WORDS = re.compile(r"\bso sánh\b")
+HIGHER_WORDS = re.compile(r"\b(cao hơn|nhiều hơn|lớn hơn)\b")
+DIFF_ONLY_WORDS = re.compile(r"\b(chênh lệch|hiệu số|biến động|thay đổi)\b")
+AMOUNT_WORDS = re.compile(r"\b(bao nhiêu|mấy)\b")
+CHOICE_WORDS = re.compile(r"\bhay\b")  # "FPT hay HPG": the two choices of a "nào" question
+# A per-share amount is in đồng per share, not an amount in VND (K45).
+PER_SHARE_PROGRAM_UNIT = "VND/share"
 FILLER_PHRASES = re.compile(
     r"tính đến|cho đến|kết thúc|thời điểm|tại ngày|vào ngày|đến ngày|năm tài chính|báo cáo tài chính|"
     r"qua các năm|trong các năm tài chính|các năm tài chính|trong các năm|các năm|trong giai đoạn|giai đoạn|các mốc|là bao nhiêu|bao nhiêu|"
@@ -94,6 +104,7 @@ class Intent(NamedTuple):
     residual: List[str]
     assumptions: Tuple[str, ...] = ()
     separate_sum: bool = False
+    asks_amount: bool = False
 
 
 def _blank_companies(text: str, companies: List[str]) -> str:
@@ -171,6 +182,12 @@ def _read_items(text: str) -> Tuple[List[str], str]:
     return items, text
 
 
+def _asks_comparison(text: str) -> bool:
+    """Whether the question asks which of two is higher or lower, or says "so sánh"."""
+    which_direction = WHICH_WORDS.search(text) and (HIGHER_WORDS.search(text) or DIFF_DOWN_WORDS.search(text))
+    return bool(COMPARE_WORDS.search(text) or which_direction)
+
+
 def alias_assumptions(question: str) -> List[str]:
     """Assumptions of the alias wordings in a question (layer 3 builds its program from a plan)."""
     return _read_items_detail(re.sub(r"\s+", " ", question.lower()))[2]
@@ -190,9 +207,12 @@ def parse_intent(question: str) -> Optional[Intent]:
     # A sum word that is not part of a line name ("lũy kế", "tổng giá trị ...").
     separate_sum = bool(SUM_WORDS.search(_read_items_detail(TOTAL_BEFORE_ITEM.sub(" ", text))[1]))
     items, text, assumptions = _read_items_detail(text)
+    asks_amount = bool(AMOUNT_WORDS.search(text))  # read before units drop "bao nhiêu tỷ đồng"
     text = UNIT_REGEX.sub(" ", text)
     text = SCOPE_WORDS.sub(" ", text)
     operation_text = text
+    if _asks_comparison(text):
+        text = CHOICE_WORDS.sub(" ", COMPARE_WORDS.sub(" ", text))
     for pattern in OPERATION_WORD_LISTS:
         text = pattern.sub(" ", text)
     text = FILLER_PHRASES.sub(" ", text)
@@ -200,7 +220,8 @@ def parse_intent(question: str) -> Optional[Intent]:
     residual = [word for word in words if word not in FILLER_WORDS]
     unique_periods = list(dict.fromkeys(periods))
     return Intent(
-        companies, unique_periods, items, scope, operation_text, residual, tuple(assumptions), separate_sum
+        companies, unique_periods, items, scope, operation_text, residual, tuple(assumptions), separate_sum,
+        asks_amount,
     )
 
 
@@ -254,6 +275,27 @@ def _across(intent: Intent, item: str) -> Tuple[List[Tuple[str, Period]], List[s
     return [(c, intent.periods[0]) for c in intent.companies], list(intent.companies)
 
 
+def _compare(intent: Intent, item: str, builder: _Builder) -> Optional[Program]:
+    """Which of two companies is higher (or lower) on one item in one period (P4.1).
+
+    Anything wider, or a question that also asks for an amount or a difference, gets no
+    program: ranking, several periods and "which year" are not this step.
+    """
+    text = intent.text
+    lower = bool(DIFF_DOWN_WORDS.search(text))
+    if len(intent.companies) != 2 or len(intent.periods) != 1 or (lower and HIGHER_WORDS.search(text)):
+        return None
+    other_operations = (DIFF_ONLY_WORDS, GROWTH_WORDS, AVG_WORDS, MAX_WORDS, MIN_WORDS, RATIO_WORDS)
+    if intent.asks_amount or intent.separate_sum or any(words.search(text) for words in other_operations):
+        return None
+    across, labels = _across(intent, item)
+    operands = [builder.value(item, company, period) for company, period in across]
+    final = builder.add("argmin" if lower else "argmax", operands=operands, labels=labels)
+    unit = PER_SHARE_PROGRAM_UNIT if item in PER_SHARE_ITEMS else _item_unit(item)
+    label = display_name(item, _REGISTRY)
+    return builder.program(final, f"Công ty có {label} {'thấp hơn' if lower else 'cao hơn'}", unit)
+
+
 def _plan(intent: Intent) -> Optional[Program]:
     text, items, companies, periods = intent.text, intent.items, intent.companies, intent.periods
     builder = _Builder(intent.scope)
@@ -284,6 +326,9 @@ def _plan(intent: Intent) -> Optional[Program]:
     is_which = bool(WHICH_WORDS.search(text))
     points = len(companies) * len(periods)
 
+    if _asks_comparison(text):
+        # Tested before the difference words, which share "cao hơn" (K42).
+        return _compare(intent, item, builder)
     if len(companies) > 1 and len(periods) > 1:
         return None
     if points == 1:

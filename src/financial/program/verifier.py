@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from src.financial.metrics import _DEFAULT_METRICS
 from src.financial.program.catalog import LINE_ITEMS
 from src.financial.program.executor import lookup_value
-from src.financial.program.models import Program, ProgramStep
+from src.financial.program.models import SELECTION_OPERATIONS, Program, ProgramStep
 from src.financial.result import FinancialResult
 from src.financial.verification import (
     CheckSeverity,
@@ -24,6 +24,10 @@ RELATIVE_TOLERANCE = 1e-9
 
 def recompute_program(program: Program, lookups: Dict[str, float]) -> float:
     """Evaluate a program from its lookup values, without the calculator module."""
+    return _recompute_steps(program, lookups)[program.final_step_id]
+
+
+def _recompute_steps(program: Program, lookups: Dict[str, float]) -> Dict[str, float]:
     values = dict(lookups)
     for step in program.steps:
         if step.op == "lookup":
@@ -43,7 +47,43 @@ def recompute_program(program: Program, lookups: Dict[str, float]) -> float:
             values[step.step_id] = sorted(args)[-1]
         else:
             values[step.step_id] = sorted(args)[0]
-    return values[program.final_step_id]
+    return values
+
+
+def _expected_label(step: ProgramStep, values: Dict[str, float]) -> Optional[str]:
+    """The one label whose operand is the extreme, or None when two or more tie.
+
+    Written apart from the executor: it sorts, where the executor scans for the extreme.
+    """
+    ranked = sorted(zip((values[operand] for operand in step.operands), step.labels), reverse=step.op == "argmax")
+    best = ranked[0][0]
+    tied = [label for value, label in ranked if math.isclose(value, best, rel_tol=RELATIVE_TOLERANCE)]
+    return tied[0] if len(tied) == 1 else None
+
+
+def _check_selection(
+    program: Program, result: FinancialResult, values: Dict[str, float], checks: List[VerificationCheck], errors: List[str]
+) -> None:
+    """For "which one" programs: the named label and the units behind the comparison (P4.1)."""
+    step = program.step(program.final_step_id)
+    if step.op not in SELECTION_OPERATIONS:
+        return
+    expected = _expected_label(step, values)
+    _check(
+        "program_selection_label",
+        len(step.labels) == len(step.operands) and result.answer_label == expected,
+        f"Operands {[values[operand] for operand in step.operands]} for {step.labels}: "
+        f"{step.op} names {expected or 'no single label (tie)'}; the answer names {result.answer_label or 'none'}.",
+        checks, errors,
+    )
+    unknown = [fact.fact_id for fact in result.inputs if fact.unit_status == "unknown"]
+    _check(
+        "program_selection_units",
+        not unknown,
+        "Every compared amount has a known unit scale." if not unknown
+        else f"Facts with an unknown unit scale cannot be compared: {unknown}.",
+        checks, errors,
+    )
 
 
 def expected_line(item: Optional[str]) -> Optional[Tuple[Tuple[str, ...], Tuple[str, ...]]]:
@@ -142,15 +182,17 @@ def verify_program(
         )
 
     if len(lookups) == len(result.inputs):
-        recomputed = recompute_program(
+        values = _recompute_steps(
             program, {step.step_id: lookup_value(step, fact) for step, fact in zip(lookups, result.inputs)}
         )
+        recomputed = values[program.final_step_id]
         _check(
             "program_recompute",
             math.isclose(recomputed, result.value, rel_tol=RELATIVE_TOLERANCE, abs_tol=1e-9),
             f"Independent recomputation gives {recomputed}.",
             checks, errors,
         )
+        _check_selection(program, result, values, checks, errors)
 
     # Independent re-read of the question, not of the program it produced.
     asked_tickers = set(extract_all_tickers(question))

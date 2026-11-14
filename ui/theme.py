@@ -741,6 +741,7 @@ def render_tier_2_calculation(
             <span class="finrag-metric-badge-title">{_esc(calc.display_name)} · {_esc(ticker)} ({_esc(period_str)})</span>
             <span class="finrag-status-chip pass" style="font-size: 0.75rem;">{_esc(scope_str)}</span>
         </div>
+        {_selection_html(calc)}
         <div class="finrag-primary-figure">{_esc(calc.formatted_value)}</div>
         <div class="finrag-raw-value">Giá trị đầy đủ: {_esc(calc.raw_value_display)}</div>
         <div class="finrag-trace-box">
@@ -751,6 +752,13 @@ def render_tier_2_calculation(
     </div>
     """
     st.markdown(html_code, unsafe_allow_html=True)
+
+
+def _selection_html(calc: CalculationDTO) -> str:
+    """The year or company a "which one" question picked; the figure below is its value."""
+    if not calc.answer_label:
+        return ""
+    return f'<div class="finrag-raw-value">Kết quả lựa chọn: <strong>{_esc(calc.answer_label)}</strong></div>'
 
 
 def _build_substituted_formula(calc: CalculationDTO, evidence: List[EvidenceDTO]) -> str:

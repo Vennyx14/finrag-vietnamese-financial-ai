@@ -1,0 +1,232 @@
+"""P4.1 and K42: which of two companies is higher or lower on one item in one period.
+
+Expected values are hand-computed from scripts/make_mini_fixture.py plus the rows added
+below. ZQY's revenue is stated in millions, so its raw cell (700,000) is smaller than
+ZQX's (500,000,000,000) while its amount (700bn) is larger: the comparison must use
+normalized values.
+"""
+
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from scripts.make_mini_fixture import build_mini_facts
+from src.application.models import CalculationDTO, ErrorCategory, ResponseStatus
+from src.application.service import FinRAGApplication
+from src.financial.program.grounding import gate_reason
+from src.financial.program.planner import plan_question
+from src.financial.program.verifier import verify_program
+
+PARQUET_PATH = Path(__file__).resolve().parent.parent / "data" / "processed" / "financial_facts.parquet"
+
+
+def _row(ticker, row, line_code, label, value, unit):
+    doc = f"{ticker}_financial_statements_2024_consolidated"
+    table = f"{doc}_p9_t0"
+    return {
+        "fact_id": f"{table}_r{row}_c1",
+        "document_id": doc,
+        "ticker": ticker,
+        "year": 2024,
+        "statement_scope": "consolidated",
+        "page": 9,
+        "table_id": table,
+        "row_id": f"{table}_r{row}",
+        "line_code": line_code,
+        "original_label": label,
+        "canonical_metric": None,
+        "value": float(value),
+        "unit": unit,
+        "currency": "VND",
+        "source_path": f"data/external/synthetic/{ticker}/2024/{doc}/{doc}_extracted.txt",
+        "period_label": "Số cuối năm",
+    }
+
+
+@pytest.fixture(scope="module")
+def app(tmp_path_factory):
+    extra = pd.DataFrame(
+        [
+            # 700,000 million = 700bn, above ZQX's 500bn.
+            _row("ZQY", 0, "10", "Doanh thu thuần về bán hàng và cung cấp dịch vụ", 700_000, "triệu VND"),
+            # 1,000,000 million = 1,000bn, equal to ZQX's total assets.
+            _row("ZQY", 1, "270", "TỔNG CỘNG TÀI SẢN", 1_000_000, "triệu VND"),
+            # No unit: the scale is unknown, so the amount cannot be compared.
+            _row("ZQY", 2, "300", "NỢ PHẢI TRẢ", 600, None),
+            # Per-share amounts in đồng per share.
+            _row("ZQX", 50, "70", "Lãi cơ bản trên cổ phiếu", 3_903, "VND"),
+            _row("ZQY", 3, "70", "Lãi cơ bản trên cổ phiếu", 2_500, "VND"),
+        ]
+    )
+    path = tmp_path_factory.mktemp("compare") / "facts.parquet"
+    pd.concat([build_mini_facts(), extra], ignore_index=True).to_parquet(path, index=False)
+    return FinRAGApplication(parquet_path=path)
+
+
+def ops(program):
+    return [step.op for step in program.steps]
+
+
+def check(response, name):
+    return next(c for c in response.verification.checks if c.name == name)
+
+
+class TestPlanner:
+    @pytest.mark.parametrize(
+        "question, final_op",
+        [
+            ("Công ty nào có doanh thu thuần cao hơn năm 2024, ZQX hay ZQY?", "argmax"),
+            ("Giữa ZQX và ZQY, công ty nào có doanh thu thuần lớn hơn trong năm 2024?", "argmax"),
+            ("Giữa ZQX và ZQY, công ty nào có doanh thu thuần thấp hơn năm 2024?", "argmin"),
+            ("So sánh doanh thu thuần của ZQX và ZQY năm 2024", "argmax"),
+            ("So sánh doanh thu thuần của ZQX và ZQY năm 2024, công ty nào thấp hơn?", "argmin"),
+        ],
+    )
+    def test_two_company_comparison_selects_a_company(self, question, final_op):
+        program = plan_question(question)
+        assert ops(program) == ["lookup", "lookup", final_op]
+        assert program.steps[-1].labels == ["ZQX", "ZQY"]
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Chênh lệch doanh thu thuần của ZQX và ZQY năm 2024",
+            "Năm 2024, doanh thu thuần của ZQX cao hơn ZQY bao nhiêu tỷ đồng?",
+        ],
+    )
+    def test_difference_wording_keeps_the_difference(self, question):
+        assert ops(plan_question(question)) == ["lookup", "lookup", "diff"]
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            # Two asks at once: which one, and by how much.
+            "Công ty nào có doanh thu thuần cao hơn năm 2024 và cao hơn bao nhiêu, ZQX hay ZQY?",
+            "Công ty nào có chênh lệch doanh thu thuần cao hơn năm 2024, ZQX hay ZQY?",
+            # Out of scope: years instead of companies, three companies, several periods.
+            "Năm nào ZQX có doanh thu thuần cao hơn, 2023 hay 2024?",
+            "Công ty nào có doanh thu thuần cao hơn năm 2024, ZQX, ZQY hay ZQT?",
+            "So sánh doanh thu thuần của ZQX và ZQY năm 2023 và 2024",
+            # Both directions named.
+            "Công ty nào có doanh thu thuần cao hơn hay thấp hơn năm 2024, ZQX hay ZQY?",
+        ],
+    )
+    def test_other_comparisons_get_no_program(self, question):
+        assert plan_question(question) is None
+
+    def test_layer3_gate_is_unchanged_for_compare_wording(self):
+        # "so sánh" is read by the template planner only; layer 3 still treats it as unexplained.
+        assert gate_reason("So sánh doanh thu thuần của ZQX, ZQY và ZQT năm 2024") == "unexplained_words"
+
+
+class TestThroughAsk:
+    def test_higher_company_is_named_with_both_values_as_evidence(self, app):
+        response = app.ask("Công ty nào có doanh thu thuần cao hơn năm 2024, ZQX hay ZQY?")
+        assert response.status == ResponseStatus.SUCCESS
+        assert response.calculation.answer_label == "ZQY"
+        assert response.calculation.value == 700_000_000_000.0
+        assert sorted(e.ticker for e in response.evidence) == ["ZQX", "ZQY"]
+        assert [s.output_value for s in response.trace.steps[:2]] == [500_000_000_000.0, 700_000_000_000.0]
+        assert check(response, "program_selection_label").status == "PASS"
+
+    def test_lower_company(self, app):
+        response = app.ask("Giữa ZQX và ZQY, công ty nào có doanh thu thuần thấp hơn năm 2024?")
+        assert response.calculation.answer_label == "ZQX"
+        assert response.calculation.value == 500_000_000_000.0
+
+    def test_compare_wording(self, app):
+        response = app.ask("So sánh doanh thu thuần của ZQX và ZQY năm 2024")
+        assert response.calculation.answer_label == "ZQY"
+
+    def test_equal_values_name_no_company(self, app):
+        response = app.ask("Công ty nào có tổng tài sản lớn hơn năm 2024, ZQX hay ZQY?")
+        assert response.status == ResponseStatus.WARNING
+        assert response.calculation.answer_label is None
+        assert any("bằng nhau" in warning for warning in response.verification.warnings)
+        assert check(response, "program_selection_label").status == "PASS"
+
+    def test_unknown_unit_is_refused(self, app):
+        response = app.ask("Công ty nào có nợ phải trả cao hơn năm 2024, ZQX hay ZQY?")
+        assert response.status == ResponseStatus.ERROR
+        assert response.error_category == ErrorCategory.DATA_NOT_FOUND
+        assert "đơn vị" in response.error_message.lower()
+        assert response.calculation is None
+
+    def test_per_share_amounts_compare_in_dong_per_share(self, app):
+        response = app.ask("Công ty nào có EPS cao hơn năm 2024, ZQX hay ZQY?")
+        assert response.calculation.answer_label == "ZQX"
+        assert response.calculation.value == 3_903.0
+        assert response.calculation.unit == "VND/share"
+        assert response.calculation.formatted_value == "3.903 đồng/cổ phiếu"
+
+    def test_difference_wording_still_returns_the_signed_difference(self, app):
+        response = app.ask("Chênh lệch doanh thu thuần của ZQX và ZQY năm 2024")
+        assert response.calculation.value == -200_000_000_000.0
+        assert response.calculation.answer_label is None
+
+
+class TestVerifier:
+    QUESTION = "Công ty nào có doanh thu thuần cao hơn năm 2024, ZQX hay ZQY?"
+
+    def test_wrong_company_is_rejected_even_with_the_right_value(self, app):
+        program = plan_question(self.QUESTION)
+        result = app.program_executor.run(program)
+        tampered = result.model_copy(update={"answer_label": "ZQX"})
+        verdict = verify_program(program, tampered, self.QUESTION)
+        assert verdict.status.value == "REJECTED"
+        label = next(c for c in verdict.checks if c.check_name == "program_selection_label")
+        assert label.status.value == "FAIL"
+
+    def test_a_winner_named_for_equal_values_is_rejected(self, app):
+        question = "Công ty nào có tổng tài sản lớn hơn năm 2024, ZQX hay ZQY?"
+        program = plan_question(question)
+        result = app.program_executor.run(program)
+        tampered = result.model_copy(update={"answer_label": "ZQX", "warnings": []})
+        assert verify_program(program, tampered, question).status.value == "REJECTED"
+
+    def test_unknown_unit_input_is_rejected(self, app):
+        program = plan_question(self.QUESTION)
+        result = app.program_executor.run(program)
+        unknown = result.inputs[1].model_copy(update={"unit_status": "unknown"})
+        tampered = result.model_copy(update={"inputs": [result.inputs[0], unknown]})
+        verdict = verify_program(program, tampered, self.QUESTION)
+        units = next(c for c in verdict.checks if c.check_name == "program_selection_units")
+        assert units.status.value == "FAIL"
+        assert verdict.status.value == "REJECTED"
+
+
+def test_ui_shows_the_selected_company():
+    from ui.theme import _selection_html
+
+    calc = CalculationDTO(
+        metric="Công ty có Doanh thu thuần cao hơn",
+        display_name="Công ty có Doanh thu thuần cao hơn",
+        operation="program",
+        formula="#2=argmax(#0, #1)",
+        formatted_value="₫700.00B",
+        raw_value_display="700,000,000,000 VND",
+        unit="VND",
+        answer_label="ZQY",
+    )
+    assert "ZQY" in _selection_html(calc)
+    assert _selection_html(calc.model_copy(update={"answer_label": None})) == ""
+
+
+@pytest.mark.skipif(not PARQUET_PATH.exists(), reason="needs data/processed/financial_facts.parquet")
+class TestK42RealData:
+    @pytest.fixture(scope="class")
+    def real_app(self):
+        return FinRAGApplication()
+
+    def test_which_company_is_higher_is_not_answered_with_a_difference(self, real_app):
+        # K42: this was answered "Chênh lệch Doanh thu thuần: -₫76.01T" (FPT minus HPG).
+        response = real_app.ask("Công ty nào có doanh thu thuần cao hơn năm 2024, FPT hay HPG?")
+        assert response.status in (ResponseStatus.SUCCESS, ResponseStatus.WARNING)
+        assert not response.calculation.metric.startswith("Chênh lệch")
+        assert response.calculation.answer_label == "HPG"
+        assert sorted(e.ticker for e in response.evidence) == ["FPT", "HPG"]
+
+    def test_plain_difference_is_kept(self, real_app):
+        response = real_app.ask("Chênh lệch doanh thu thuần của FPT và HPG năm 2024")
+        assert response.calculation.metric.startswith("Chênh lệch")
