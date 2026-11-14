@@ -151,7 +151,7 @@ Mỗi hướng là một thay đổi riêng, có báo cáo đổi trạng thái 
 
 | Bước | Nhãn | Hướng | Lý do |
 |---|---|---|---|
-| P4.1 | **[DUYỆT]** + **[AUTO]** | Câu hỏi nhiều công ty (so sánh, xếp hạng) qua program layer | Nhóm bị từ chối lớn nhất (khoảng 245 câu) |
+| P4.1 | **[DUYỆT]** + **[AUTO]** | Câu hỏi nhiều công ty (so sánh, xếp hạng) qua program layer | Nhóm bị từ chối lớn nhất (khoảng 245 câu) | **Xong 2026-11-14 (phần hai công ty):** câu "công ty nào cao hơn/thấp hơn" và "so sánh" cho một chỉ tiêu, một kỳ, hai công ty được trả lời qua argmax/argmin (sửa K42). Chưa làm xếp hạng từ ba công ty. Độ phủ phát triển không đổi (109/766 tắt lớp 3, 126/766 bật), vì tập phát triển không có câu dạng này; còn lại ghi ở K51.
 | P4.2 | **[DUYỆT]** + **[AUTO]** | Chuỗi nhiều kỳ (ví dụ 3 năm liên tiếp, CAGR nếu bạn duyệt thêm phép toán) | Khoảng 138 câu |
 | P4.3 | **[DUYỆT]** + **[AUTO]** | Thêm dòng vào catalog cho các chỉ tiêu thường gặp chưa hỗ trợ | Phần lớn trong 174 câu "chưa hỗ trợ"; mỗi dòng mới cần bạn đồng ý về tên gọi, theo cách đã làm với dòng 50 |
 | P4.4 | **[DUYỆT]** + **[AUTO]** | Lớp 4: bảng thuyết minh (note tables) | 5 nhãn đóng băng bị từ chối vì số nằm trong thuyết minh. Cần sửa phần ingestion nên lớn hơn các hướng khác |
