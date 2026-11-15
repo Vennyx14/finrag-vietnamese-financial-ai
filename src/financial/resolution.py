@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.financial.metrics import MetricRegistry, default_metric_registry
-from src.financial.program.catalog import COMPOSITE_ITEMS, LINE_ITEMS, phrase_table
+from src.financial.program.catalog import COMPOSITE_ITEMS, DIFFERENCE_ITEMS, LINE_ITEMS, phrase_table
 from src.pipeline.query import (
     VN_STOPWORDS,
     extract_all_tickers,
@@ -125,7 +125,7 @@ DERIVED_QUESTION_PATTERN = re.compile(
 # "dự thu cổ tức, lợi nhuận được chia") never answers with the base metric. The program
 # catalog's phrases are matched longest first, so a base phrase that is part of a longer
 # item name does not hide it; names outside the catalog are listed here.
-_OTHER_ITEM_NAMES = frozenset(item.name for item in LINE_ITEMS) | frozenset(COMPOSITE_ITEMS)
+_OTHER_ITEM_NAMES = frozenset(item.name for item in LINE_ITEMS) | frozenset(COMPOSITE_ITEMS) | frozenset(DIFFERENCE_ITEMS)
 LOOKALIKE_ITEM_NAMES = (
     "lợi nhuận được chia",       # dividends and profit shares received or receivable
     *(

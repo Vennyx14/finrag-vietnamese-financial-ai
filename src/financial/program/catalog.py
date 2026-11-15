@@ -138,8 +138,22 @@ DERIVED_ITEMS: Dict[str, Tuple[str, str, str]] = {
     "tỷ suất sinh lời trên tổng tài sản": ("ROA", "net_income", "total_assets"),
     "biên lợi nhuận ròng": ("Biên lợi nhuận ròng", "net_income", "net_revenue"),
     "biên lợi nhuận gộp": ("Biên lợi nhuận gộp", "gross_profit", "net_revenue"),
+    # Plan step P4.5 (owner approval 2026-11-15).
+    "tỷ suất lợi nhuận trước thuế": ("Tỷ suất lợi nhuận trước thuế", "profit_before_tax", "net_revenue"),
+    "tỷ suất lợi nhuận trước thuế trên doanh thu thuần": (
+        "Tỷ suất lợi nhuận trước thuế", "profit_before_tax", "net_revenue",
+    ),
 }
 DERIVED_ASSUMPTION = "ROA và ROE dùng số cuối kỳ của tổng tài sản và vốn chủ sở hữu."
+# A derived ratio with its own note shown in place of DERIVED_ASSUMPTION.
+PRE_TAX_MARGIN_NOTE = (
+    "Tỷ suất lợi nhuận trước thuế = Tổng lợi nhuận kế toán trước thuế (Mã số 50) ÷ "
+    "Doanh thu thuần về bán hàng và cung cấp dịch vụ (Mã số 10)."
+)
+DERIVED_NOTES: Dict[str, str] = {
+    "tỷ suất lợi nhuận trước thuế": PRE_TAX_MARGIN_NOTE,
+    "tỷ suất lợi nhuận trước thuế trên doanh thu thuần": PRE_TAX_MARGIN_NOTE,
+}
 
 # Items that are the sum of two lines of one balance sheet.
 COMPOSITE_ITEMS: Dict[str, Tuple[str, Tuple[str, str], str]] = {
@@ -147,6 +161,33 @@ COMPOSITE_ITEMS: Dict[str, Tuple[str, Tuple[str, str], str]] = {
         "Doanh thu chưa thực hiện",
         ("unearned_revenue_short", "unearned_revenue_long"),
         "Doanh thu chưa thực hiện gồm cả ngắn hạn và dài hạn.",
+    ),
+    # Plan step P4.5 (owner approval 2026-11-15). Both lines are read with their label word
+    # "vay", so rows that older templates print under 320 or 338 (provisions, unearned revenue)
+    # are not used; bonds and finance leases are included where the report puts them in these lines.
+    "nợ vay": (
+        "Nợ vay",
+        ("short_term_borrowings", "long_term_borrowings"),
+        "Nợ vay = Vay và nợ thuê tài chính ngắn hạn (Mã số 320) + Vay và nợ thuê tài chính dài hạn "
+        "(Mã số 338), theo số trình bày trên bảng cân đối kế toán.",
+    ),
+}
+
+# Items that are one line minus another line of one income statement (P4.5): the key is an
+# ASCII ID, then the display name, the two lines (first minus second), the note shown to the
+# user, and the phrases that name the item.
+DIFFERENCE_ITEMS: Dict[str, Tuple[str, Tuple[str, str], str, Tuple[str, ...]]] = {
+    "net_financial_profit": (
+        "Lợi nhuận thuần từ hoạt động tài chính",
+        ("financial_income", "financial_expense"),
+        "Lợi nhuận thuần từ hoạt động tài chính = Doanh thu hoạt động tài chính (Mã số 21) − "
+        "Chi phí tài chính (Mã số 22).",
+        tuple(
+            f"{profit} {net}{link} hoạt động tài chính"
+            for profit in ("lợi nhuận", "lãi")
+            for net in ("thuần", "ròng")
+            for link in (" từ", "")
+        ),
     ),
 }
 
@@ -190,6 +231,8 @@ def item_components(key: str) -> Tuple[str, ...]:
         return DERIVED_ITEMS[key][1:]
     if key in COMPOSITE_ITEMS:
         return COMPOSITE_ITEMS[key][1]
+    if key in DIFFERENCE_ITEMS:
+        return DIFFERENCE_ITEMS[key][1]
     return ()
 
 
@@ -232,6 +275,7 @@ def phrase_table() -> List[Tuple[str, str]]:
     pairs += [(phrase, name) for name, phrases in BASE_PHRASES.items() for phrase in phrases]
     pairs += [(phrase, phrase) for phrase in DERIVED_ITEMS]
     pairs += [(phrase, phrase) for phrase in COMPOSITE_ITEMS]
+    pairs += [(phrase, name) for name, item in DIFFERENCE_ITEMS.items() for phrase in item[3]]
     return sorted(pairs, key=lambda pair: len(pair[0]), reverse=True)
 
 
@@ -246,4 +290,6 @@ def display_name(name: str, registry: Optional[MetricRegistry] = None) -> str:
         return DERIVED_ITEMS[name][0]
     if name in COMPOSITE_ITEMS:
         return COMPOSITE_ITEMS[name][0]
+    if name in DIFFERENCE_ITEMS:
+        return DIFFERENCE_ITEMS[name][0]
     return (registry or build_extended_registry()).get(name).vietnamese_name

@@ -125,6 +125,25 @@ def extract_all_tickers(text: str) -> List[str]:
     return [t for t in tickers if len(t) == 3] or tickers
 
 
+def order_by_mention(text: str, tickers: List[str]) -> List[str]:
+    """Order tickers by where the text first names them, by company name or by code.
+
+    extract_all_tickers lists names before codes; this order is positional.
+    """
+    positions: Dict[str, int] = {}
+
+    def seen(ticker: str, position: int) -> None:
+        positions[ticker] = min(positions.get(ticker, position), position)
+
+    for pattern, ticker in _company_name_patterns():
+        for match in pattern.finditer(text):
+            seen(ticker, match.start())
+    for ticker in tickers:
+        for match in re.finditer(rf"\b(?i:{re.escape(ticker)})\b", text):
+            seen(ticker, match.start())
+    return sorted(tickers, key=lambda ticker: positions.get(ticker, len(text)))
+
+
 def extract_ticker(text: str) -> Optional[str]:
     """Deterministically extract first ticker symbol (backward compatible)."""
     tickers = extract_all_tickers(text)

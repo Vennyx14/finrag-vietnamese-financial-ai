@@ -38,13 +38,14 @@ from src.financial.program.planner import (
     _read_items,
     _read_periods,
     names_stated_period,
+    normalize_spelling,
 )
 from src.financial.verification import CheckSeverity, CheckStatus, VerificationCheck
 from src.pipeline.query import (
-    _company_name_patterns,
     extract_all_tickers,
     extract_fiscal_years,
     extract_statement_scope,
+    order_by_mention,
 )
 
 AGGREGATE_OPERATIONS = {"sum", "avg", "max", "min", "argmax", "argmin"}
@@ -126,7 +127,7 @@ class QuestionParse(NamedTuple):
 
 
 def _normalize(text: str) -> str:
-    text = re.sub(r"\btỉ\b", "tỷ", text.lower())  # "tỉ lệ" and "tỷ lệ" are both written
+    text = normalize_spelling(text)  # "tỉ lệ" and "tỷ lệ" are both written
     return re.sub(r"\s+", " ", text)
 
 
@@ -227,22 +228,6 @@ def _period_key(period) -> tuple:
     return (period.year, period.point == "end")
 
 
-def _mention_order(question: str, tickers: List[str]) -> List[str]:
-    """Order tickers by where the question first names them, by company name or by code."""
-    positions: Dict[str, int] = {}
-
-    def seen(ticker: str, position: int) -> None:
-        positions[ticker] = min(positions.get(ticker, position), position)
-
-    for pattern, ticker in _company_name_patterns():
-        for match in pattern.finditer(question):
-            seen(ticker, match.start())
-    for ticker in tickers:
-        for match in re.finditer(rf"\b(?i:{re.escape(ticker)})\b", question):
-            seen(ticker, match.start())
-    return sorted(tickers, key=lambda ticker: positions.get(ticker, len(question)))
-
-
 def _operation_has_cue(operation: str, cues: AbstractSet[str]) -> bool:
     required, forbidden = OPERATION_CUES[operation]
 
@@ -288,7 +273,7 @@ def check_plan(plan: LLMPlan, question: str) -> List[VerificationCheck]:
     same_companies = set(plan.companies) == set(asked)
     order_ok = True
     if plan.operation == "diff" and len(plan.companies) == 2 and same_companies:
-        expected = _mention_order(question, asked)
+        expected = order_by_mention(question, asked)
         if "lower" in parse.cues:
             expected = expected[::-1]
         order_ok = list(plan.companies) == expected

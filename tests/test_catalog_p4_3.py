@@ -158,8 +158,8 @@ class TestStillRefused:
             "Vốn góp của ZQX cuối năm 2024",
             "Thặng dư vốn cổ phần của ZQX cuối năm 2024",
             "Vốn cổ phần đã phát hành của ZQX cuối năm 2024",
-            # Derived, note or out-of-scope items.
-            "Lợi nhuận thuần từ hoạt động tài chính của ZQX năm 2024",
+            # Derived, note or out-of-scope items. ("Lợi nhuận thuần từ hoạt động tài chính" was
+            # here until P4.5, when the owner approved it as line 21 − line 22: test_wording_p4_5.py.)
             "Đầu tư tài chính ngắn hạn của ZQX cuối năm 2024",
             "Tổng nguồn vốn đầu tư xây dựng cơ bản của ZQX đầu năm 2024",
             "Đầu tư vào công ty liên doanh của ZQX cuối năm 2024",

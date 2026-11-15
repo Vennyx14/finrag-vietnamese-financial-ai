@@ -12,6 +12,8 @@ from src.financial.program.catalog import (
     COMPOSITE_ITEMS,
     DERIVED_ASSUMPTION,
     DERIVED_ITEMS,
+    DERIVED_NOTES,
+    DIFFERENCE_ITEMS,
     EXPENSE_ASSUMPTION,
     EXPENSE_ITEMS,
     BARE_PER_SHARE_ALIAS,
@@ -25,7 +27,12 @@ from src.financial.program.catalog import (
     phrase_table,
 )
 from src.financial.program.models import Program, ProgramStep
-from src.pipeline.query import _company_name_patterns, extract_all_tickers, extract_statement_scope
+from src.pipeline.query import (
+    _company_name_patterns,
+    extract_all_tickers,
+    extract_statement_scope,
+    order_by_mention,
+)
 
 PERIOD_REGEX = re.compile(
     r"(?P<opening>đầu năm\s*|(?:ngày\s*)?0?1[/.-]0?1[/.-])(?P<open_year>(?:19|20)\d{2})"
@@ -43,13 +50,26 @@ _TAX_CLOSING_YEAR = re.compile(
 RANGE_REGEX = re.compile(
     r"(?:từ|giai đoạn)\s*(?:năm\s*|cuối năm\s*)?((?:19|20)\d{2})\s*(?:đến|tới|-|–|—)\s*(?:năm\s*|cuối năm\s*)?((?:19|20)\d{2})"
 )
+# A money unit with or without its scale word, "VNĐ" and "ngàn" included (P4.5). The unit
+# asked for is not applied to the answer (K32).
 UNIT_REGEX = re.compile(
-    r"(?:bao nhiêu|mấy|theo đơn vị|đơn vị)?\s*(?:nghìn tỷ đồng|trăm tỷ đồng|tỷ đồng|triệu đồng|nghìn đồng|đồng|vnd|%|phần trăm|lần)"
+    r"(?:bao nhiêu|mấy|theo đơn vị|đơn vị)?\s*(?:"
+    r"(?:(?:(?:nghìn|ngàn|trăm)\s+)?tỷ\s+|(?:trăm\s+)?triệu\s+|nghìn\s+|ngàn\s+)?(?:đồng|vnd|vnđ)"
+    r"|%|phần trăm|lần)"
+)
+# A period range "từ ... đến ...", including opening balances and dates, which RANGE_REGEX does
+# not read as a range (they stay two named periods).
+SPAN_REGEX = re.compile(
+    r"\btừ\s+(?:ngày\s*)?(?:đầu năm\s*|cuối năm\s*|năm\s*)?(?:\d{1,2}[/.-]\d{1,2}[/.-])?(?:19|20)\d{2}\s*"
+    r"(?:đến|tới)\s+(?:ngày\s*)?(?:đầu năm\s*|cuối năm\s*|năm\s*)?(?:\d{1,2}[/.-]\d{1,2}[/.-])?(?:19|20)\d{2}"
 )
 SCOPE_WORDS = re.compile(r"công ty mẹ|hợp nhất|riêng|bctc")
 RATIO_WORDS = re.compile(r"\b(tỷ lệ|tỷ số|tỷ trọng|hệ số)\b")
 CONNECTOR_WORDS = re.compile(r"\b(trên|so với)\b")
-DIFF_UP_WORDS = re.compile(r"\b(chênh lệch|hiệu số|biến động|thay đổi|cao hơn|nhiều hơn|lớn hơn)\b")
+DIFF_UP_WORDS = re.compile(r"\b(chênh lệch|hiệu số|hiệu|trừ đi|biến động|thay đổi|cao hơn|nhiều hơn|lớn hơn)\b")
+# "A trừ đi B" and "hiệu (giữa) A và B" are A − B in the order the question names them (P4.5).
+# "hiệu số" keeps the order of the other difference words (the later year first).
+ORDERED_DIFF_WORDS = re.compile(r"\b(?:hiệu(?!\s+số\b)|trừ đi)\b")
 DIFF_DOWN_WORDS = re.compile(r"\b(thấp hơn|ít hơn|bé hơn|nhỏ hơn)\b")
 GROWTH_WORDS = re.compile(r"\b(tốc độ tăng trưởng|tỷ lệ tăng trưởng|tăng trưởng)\b")
 AVG_WORDS = re.compile(r"\b(trung bình|bình quân)\b")
@@ -70,7 +90,12 @@ AMOUNT_WORDS = re.compile(r"\b(bao nhiêu|mấy)\b")
 CHOICE_WORDS = re.compile(r"\bhay\b")  # "FPT hay HPG": the two choices of a "nào" question
 # A per-share amount is in đồng per share, not an amount in VND (K45).
 PER_SHARE_PROGRAM_UNIT = "VND/share"
+# A growth or a difference over a range of years uses its two ends (P4.5, owner decision
+# 2026-11-15); the answer says so. No average per year and no compound growth is computed.
+RANGE_ASSUMPTION_MARK = "không phải bình quân mỗi năm"
+RANGE_ASSUMPTION = "{what} tính cho cả giai đoạn từ {start} đến {end} (giá trị cuối so với giá trị đầu), {mark}."
 FILLER_PHRASES = re.compile(
+    r"qua các năm tài chính|số tiền|số liệu|dữ liệu|khoản mục|đối với|cộng lại|"
     r"tính đến|cho đến|kết thúc|thời điểm|tại ngày|vào ngày|đến ngày|năm tài chính|báo cáo tài chính|"
     r"qua các năm|trong các năm tài chính|các năm tài chính|trong các năm|các năm|trong giai đoạn|giai đoạn|các mốc|là bao nhiêu|bao nhiêu|"
     r"số dư cuối kỳ|số dư cuối năm|số dư|giá trị còn lại|giá trị|trong \d+ năm|\d+ năm|"
@@ -81,6 +106,9 @@ FILLER_PHRASES = re.compile(
 FILLER_WORDS = {
     "của", "là", "có", "năm", "vào", "tại", "đến", "ngày", "trong", "kỳ", "cuối", "và", "với", "giữa",
     "xét", "nhóm", "đạt", "ghi", "nhận", "mức", "chỉ", "tiêu", "từ", "lên", "mấy", "số", "thì", "bằng", "mốc", "các", "hãy", "tính", "cho", "biết",
+    # P4.5: words that do not change the item. "tndn" is left over only after a catalog phrase
+    # took "thuế" ("lợi nhuận sau thuế TNDN"); in "chi phí thuế TNDN" the words "chi phí thuế" stay.
+    "khoản", "ở", "xin", "ra", "tndn",
 }
 OPERATION_WORD_LISTS = (
     RATIO_WORDS, CONNECTOR_WORDS, DIFF_UP_WORDS, DIFF_DOWN_WORDS, GROWTH_WORDS, AVG_WORDS,
@@ -113,6 +141,8 @@ class Intent(NamedTuple):
     separate_sum: bool = False
     asks_amount: bool = False
     numbers: Tuple[str, ...] = ()
+    period_range: bool = False
+    mention_order: Tuple[str, ...] = ()
 
 
 def _blank_companies(text: str, companies: List[str]) -> str:
@@ -122,6 +152,11 @@ def _blank_companies(text: str, companies: List[str]) -> str:
         # The ticker may be written in lower case (K24); "mã" keeps its old, case-sensitive match.
         text = re.sub(rf"\(?(?:mã\s+)?\b(?i:{ticker})\b\)?", " ", text)
     return text
+
+
+def normalize_spelling(text: str) -> str:
+    """Lower-case text, with "tỉ" written "tỷ" ("tỉ lệ", "tỉ đồng"); both spellings are used."""
+    return re.sub(r"\btỉ\b", "tỷ", text.lower())
 
 
 def names_stated_period(question: str) -> bool:
@@ -207,8 +242,9 @@ def parse_intent(question: str) -> Optional[Intent]:
     if not companies:
         return None
     scope = extract_statement_scope(question, default="consolidated") or "consolidated"
-    text = _blank_companies(question, companies).lower()
+    text = normalize_spelling(_blank_companies(question, companies))
     text = re.sub(r"\s+", " ", text)
+    period_range = not STUB_PERIOD_REGEX.search(text) and bool(RANGE_REGEX.search(text) or SPAN_REGEX.search(text))
     periods, text = _read_periods(text)
     if not periods:
         return None
@@ -231,7 +267,7 @@ def parse_intent(question: str) -> Optional[Intent]:
     numbers = tuple(re.findall(r"\d+", text))
     return Intent(
         companies, unique_periods, items, scope, operation_text, residual, tuple(assumptions), separate_sum,
-        asks_amount, numbers,
+        asks_amount, numbers, period_range, tuple(order_by_mention(question, companies)),
     )
 
 
@@ -252,8 +288,9 @@ class _Builder:
             self.assumptions.append(f"Số đầu năm {period.year} lấy theo số cuối năm {year}.")
         if item in DERIVED_ITEMS:
             _, numerator, denominator = DERIVED_ITEMS[item]
-            if DERIVED_ASSUMPTION not in self.assumptions:
-                self.assumptions.append(DERIVED_ASSUMPTION)
+            note = DERIVED_NOTES.get(item, DERIVED_ASSUMPTION)
+            if note not in self.assumptions:
+                self.assumptions.append(note)
             top = self.add("lookup", item=numerator, ticker=company, year=year)
             bottom = self.add("lookup", item=denominator, ticker=company, year=year)
             return self.add("ratio", operands=[top, bottom])
@@ -262,6 +299,13 @@ class _Builder:
             self.assumptions.append(assumption)
             parts = [self.add("lookup", item=line, ticker=company, year=year) for line in lines]
             return self.add("sum", operands=parts)
+        if item in DIFFERENCE_ITEMS:
+            _, lines, note, _ = DIFFERENCE_ITEMS[item]
+            self.assumptions.append(note)
+            if any(line in EXPENSE_ITEMS for line in lines) and EXPENSE_ASSUMPTION not in self.assumptions:
+                self.assumptions.append(EXPENSE_ASSUMPTION)
+            parts = [self.add("lookup", item=line, ticker=company, year=year) for line in lines]
+            return self.add("diff", operands=parts)
         if item in EXPENSE_ITEMS and EXPENSE_ASSUMPTION not in self.assumptions:
             self.assumptions.append(EXPENSE_ASSUMPTION)
         report_year = period.year if period.is_stated_period else None
@@ -308,6 +352,20 @@ def _compare(intent: Intent, item: str, builder: _Builder) -> Optional[Program]:
     return builder.program(final, f"Công ty có {label} {'thấp hơn' if lower else 'cao hơn'}", unit)
 
 
+def _period_text(period: Period, item: str) -> str:
+    if period.is_opening:
+        return f"đầu năm {period.year}"
+    return f"{'cuối năm' if is_balance_sheet_item(item) else 'năm'} {period.year}"
+
+
+def _range_ends(periods: List[Period]) -> Optional[List[Period]]:
+    """The first and last period of a range when they are more than one year apart, else None."""
+    ends = sorted(periods, key=lambda period: (period.year, not period.is_opening))
+    first, last = ends[0], ends[-1]
+    span = (last.year - last.is_opening) - (first.year - first.is_opening)
+    return [first, last] if span > 1 else None
+
+
 def _plan(intent: Intent) -> Optional[Program]:
     text, items, companies, periods = intent.text, intent.items, intent.companies, intent.periods
     builder = _Builder(intent.scope)
@@ -318,6 +376,10 @@ def _plan(intent: Intent) -> Optional[Program]:
     is_min = bool(MIN_WORDS.search(text))
     if is_max and is_min:
         return None
+    ordered = bool(ORDERED_DIFF_WORDS.search(text))
+    if ordered and len(items) == 2 and items[0] == items[1]:
+        # "X của A năm 2018 trừ đi X của B năm 2018" names the one item twice.
+        items = items[:1]
 
     if len(items) == 2 and len(companies) == 1 and len(periods) == 1:
         if not (RATIO_WORDS.search(text) and CONNECTOR_WORDS.search(text)):
@@ -338,6 +400,23 @@ def _plan(intent: Intent) -> Optional[Program]:
     is_growth = bool(GROWTH_WORDS.search(text))
     is_avg = bool(AVG_WORDS.search(text))
     is_which = bool(WHICH_WORDS.search(text))
+    range_note = None
+    if (is_diff or is_growth) and intent.period_range and len(companies) == 1 and len(periods) >= 2:
+        # A growth or difference "từ năm A đến năm B": the two ends, never an average per year.
+        if ordered:
+            return None
+        ends = _range_ends(periods)
+        if ends is not None:
+            if is_avg or is_max or is_min or is_which or intent.separate_sum:
+                return None
+            periods = ends
+            intent = intent._replace(periods=ends)
+            range_note = RANGE_ASSUMPTION.format(
+                what="Tăng trưởng" if is_growth else "Chênh lệch",
+                start=_period_text(ends[0], item),
+                end=_period_text(ends[1], item),
+                mark=RANGE_ASSUMPTION_MARK,
+            )
     points = len(companies) * len(periods)
 
     if _asks_comparison(text):
@@ -357,8 +436,16 @@ def _plan(intent: Intent) -> Optional[Program]:
     if is_diff or is_growth:
         if points != 2 or is_diff == is_growth:
             return None
-        if len(companies) == 1:
+        if ordered:
+            # The first point named minus the second; a "lower" word would contradict that order.
+            if DIFF_DOWN_WORDS.search(text):
+                return None
+            if len(companies) > 1:
+                across = [(company, periods[0]) for company in (intent.mention_order or companies)]
+        elif len(companies) == 1:
             across = sorted(across, key=lambda point: (point[1].year, not point[1].is_opening), reverse=True)
+        if range_note is not None:
+            builder.assumptions.append(range_note)
         first = builder.value(item, *across[0])
         second = builder.value(item, *across[1])
         if is_growth:
