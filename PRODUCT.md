@@ -103,7 +103,7 @@ Quality is measured on three layers, reported separately. Figures below are the 
 | Retrieval | 100-query self-generated benchmark: Recall@1 92.0%, Recall@5 98.0% | Concept-resolution accuracy, fact-selection accuracy |
 | Reasoning | 30-case self-authored benchmark: 25/25 valid, 5/5 rejections | Execution accuracy and program accuracy on a human-labelled set, split by company |
 | Verification | 60-case benchmark: 30/30 valid accepted, 30/30 injected mutations rejected. Mutations are applied after reasoning | Verified-wrong rate under faults injected at fact-selection and extraction level; abstention precision and recall; citation correctness |
-| Question answering | Silver v2: 148/148, a regression check only (24 labels were reviewed from system output). Of 42 numeric labels frozen before M4 code: 37 correct, 0 wrong, 5 refused. Labels were prefilled by an LLM and not verified by a person | Verified-wrong rate on the sealed set of 246 questions, measured once (M4 gate) |
+| Question answering | Silver v2: 147/148, a regression check only (24 labels were reviewed from system output; the one miss is a refusal given for a different reason than the label expects). Of 42 numeric labels frozen before M4 code: 37 correct, 0 wrong, 5 refused. Labels were prefilled by an LLM and not verified by a person | Verified-wrong rate on the sealed set of 246 questions, measured once (M4 gate) |
 
 Latency is a secondary metric; local end-to-end queries are reported in the tens to low hundreds of milliseconds.
 

@@ -153,7 +153,7 @@ Mỗi hướng là một thay đổi riêng, có báo cáo đổi trạng thái 
 |---|---|---|---|
 | P4.1 | **[DUYỆT]** + **[AUTO]** | Câu hỏi nhiều công ty (so sánh, xếp hạng) qua program layer | Nhóm bị từ chối lớn nhất (khoảng 245 câu) | **Xong 2026-11-14 (phần hai công ty):** câu "công ty nào cao hơn/thấp hơn" và "so sánh" cho một chỉ tiêu, một kỳ, hai công ty được trả lời qua argmax/argmin (sửa K42). Chưa làm xếp hạng từ ba công ty. Độ phủ phát triển không đổi (109/766 tắt lớp 3, 126/766 bật), vì tập phát triển không có câu dạng này; còn lại ghi ở K51.
 | P4.2 | **[DUYỆT]** + **[AUTO]** | Chuỗi nhiều kỳ (ví dụ 3 năm liên tiếp, CAGR nếu bạn duyệt thêm phép toán) | Khoảng 138 câu |
-| P4.3 | **[DUYỆT]** + **[AUTO]** | Thêm dòng vào catalog cho các chỉ tiêu thường gặp chưa hỗ trợ | Phần lớn trong 174 câu "chưa hỗ trợ"; mỗi dòng mới cần bạn đồng ý về tên gọi, theo cách đã làm với dòng 50 |
+| P4.3 | **[DUYỆT]** + **[AUTO]** | Thêm dòng vào catalog cho các chỉ tiêu thường gặp chưa hỗ trợ | Phần lớn trong 174 câu "chưa hỗ trợ"; mỗi dòng mới cần bạn đồng ý về tên gọi, theo cách đã làm với dòng 50 | **Xong 2026-11-15:** 14 dòng bảng cân đối và 6 cách gọi mới, tên do bạn duyệt. Độ phủ phát triển 109 → 140 (tắt lớp 3) và 126 → 157 (bật lớp 3); đây là độ phủ, không phải độ chính xác. Dòng 440 có kiểm tra đẳng thức riêng; các dòng mới khác chưa có. Lớp 3 chưa được dùng 14 dòng mới (bước riêng, cần chạy lại có mạng). Còn lại ghi ở K52.
 | P4.4 | **[DUYỆT]** + **[AUTO]** | Lớp 4: bảng thuyết minh (note tables) | 5 nhãn đóng băng bị từ chối vì số nằm trong thuyết minh. Cần sửa phần ingestion nên lớn hơn các hướng khác |
 
 Câu hỏi cho bạn ở mỗi hướng có dạng: "Thêm phép toán X / dòng Y, có không?" kèm đề xuất. Bạn không cần đọc báo cáo tài chính để trả lời.
