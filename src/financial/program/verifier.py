@@ -189,6 +189,127 @@ def _check_fact_item(step: ProgramStep, fact: RetrievalResult, checks: List[Veri
     )
 
 
+# Line 440 (total resources) must equal line 270 and lines 300 + 400 of the same balance
+# sheet; older and transitional layouts put minority interest (429 or 439) outside 400. OCR
+# misreads of 440 exist (for example GEX 2016 consolidated), and the fact item check cannot
+# see them, so each 440 fact is checked against the report's own lines, which the planner
+# did not choose (principle 23). The service supplies those lines.
+TOTAL_RESOURCES_ITEM = "total_liabilities_and_equity"
+TOTAL_RESOURCES_IDENTITY_CODES = ("270", "300", "400", "429", "439")
+TOTAL_RESOURCES_LINE_CODE = next(line.line_code for line in LINE_ITEMS if line.name == TOTAL_RESOURCES_ITEM)
+# On the face of a statement the identities hold to the report's rounding: within two units
+# of the stated scale in 1,253 of 1,266 checked balance sheets (2026-11-14). A gap above that
+# but within the base path's identity tolerance (1e-4) is a small misread somewhere on the
+# page: shown as a WARNING. A larger gap is a FAIL.
+IDENTITY_ROUNDING_UNITS = 2
+IDENTITY_RELATIVE_TOLERANCE = 1e-4
+IDENTITY_SMALL_GAP_WARNING = (
+    "Tổng cộng nguồn vốn (Mã số 440) lệch nhỏ so với các dòng khác của cùng bảng cân đối "
+    "(vượt mức làm tròn); có thể một chữ số bị đọc sai."
+)
+IDENTITY_NOT_RUN_WARNING = (
+    "Chưa đối chiếu được Tổng cộng nguồn vốn (Mã số 440) với Tổng cộng tài sản (Mã số 270) "
+    "hoặc Nợ phải trả (300) + Vốn chủ sở hữu (400) của cùng bảng cân đối, vì không đọc được các dòng này."
+)
+IDENTITY_DISAGREEMENT_WARNING = (
+    "Tổng cộng nguồn vốn (Mã số 440) khớp với một đẳng thức của bảng cân đối nhưng không khớp với đẳng thức "
+    "còn lại; có thể một dòng khác của bảng bị đọc sai."
+)
+
+
+def _identity_value(facts: Sequence[RetrievalResult], code: str) -> Optional[float]:
+    """The one value a line has in the given facts, or None when it is absent or ambiguous."""
+    values = {fact.normalized_value for fact in facts if fact.line_code == code}
+    return values.pop() if len(values) == 1 else None
+
+
+def _check_total_resources(
+    step: ProgramStep,
+    fact: RetrievalResult,
+    identity_facts: Sequence[RetrievalResult],
+    checks: List[VerificationCheck],
+    errors: List[str],
+    warnings: List[str],
+) -> None:
+    """Check a line-440 fact against 300 + 400 and 270 of its own balance sheet.
+
+    Each identity passes (within rounding), has a small gap (WARNING) or fails. Both failing
+    (or the only one that can run failing) rejects the answer. When the other one holds at
+    least within the small gap, 440 agrees with independently printed lines and the failure
+    points at a misread of another line, so it is a WARNING. Neither runnable: NOT_RUN and a
+    WARNING, never a PASS (principle 20).
+    """
+    if step.item != TOTAL_RESOURCES_ITEM:
+        return
+    same_sheet = [
+        other
+        for other in identity_facts
+        if other.document_id == fact.document_id
+        and other.is_comparative == fact.is_comparative
+        and other.year == fact.year
+        and other.statement_scope == fact.statement_scope
+        and not other.quality_flag
+    ]
+    values = {code: _identity_value(same_sheet, code) for code in TOTAL_RESOURCES_IDENTITY_CODES}
+    total = fact.normalized_value
+    rounding = max(IDENTITY_ROUNDING_UNITS * (fact.unit_scale or 1.0), 1.0)
+    small_gap = max(abs(total) * IDENTITY_RELATIVE_TOLERANCE, rounding)
+
+    def grade(gap: float) -> str:
+        return "pass" if gap <= rounding else "small" if gap <= small_gap else "fail"
+
+    head = f"Mã số 440 của {fact.ticker} {fact.year} ({fact.fact_id}) là {total:,.0f}; "
+    results = {}  # identity name -> (grade, message)
+    if values["300"] is not None and values["400"] is not None:
+        base = values["300"] + values["400"]
+        sums = {"300 + 400": base}
+        sums.update({f"300 + 400 + {code}": base + values[code] for code in ("429", "439") if values[code] is not None})
+        results["300_400"] = (
+            grade(min(abs(total - expected) for expected in sums.values())),
+            head + "của cùng bảng: " + "; ".join(f"{name} = {expected:,.0f}" for name, expected in sums.items()) + ".",
+        )
+    if values["270"] is not None:
+        results["270"] = (grade(abs(total - values["270"])), head + f"Mã số 270 của cùng bảng là {values['270']:,.0f}.")
+
+    if not results:
+        checks.append(
+            VerificationCheck(
+                check_name=f"program_identity_440_{step.step_id}",
+                status=CheckStatus.NOT_RUN,
+                severity=CheckSeverity.WARNING,
+                message=IDENTITY_NOT_RUN_WARNING,
+            )
+        )
+        if IDENTITY_NOT_RUN_WARNING not in warnings:
+            warnings.append(IDENTITY_NOT_RUN_WARNING)
+        return
+    corroborated = any(result != "fail" for result, _ in results.values())
+    for name in ("300_400", "270"):
+        check_name = f"program_identity_440_{name}_{step.step_id}"
+        if name not in results:
+            checks.append(
+                VerificationCheck(
+                    check_name=check_name,
+                    status=CheckStatus.NOT_RUN,
+                    severity=CheckSeverity.INFO,
+                    message=f"Mã số {name.replace('_', ' + ')} của cùng bảng không đọc được; đẳng thức này không được kiểm tra.",
+                )
+            )
+            continue
+        result, message = results[name]
+        if result == "pass" or (result == "fail" and not corroborated):
+            _check(check_name, result == "pass", message, checks, errors)
+            continue
+        checks.append(
+            VerificationCheck(
+                check_name=check_name, status=CheckStatus.WARNING, severity=CheckSeverity.WARNING, message=message
+            )
+        )
+        note = IDENTITY_SMALL_GAP_WARNING if result == "small" else IDENTITY_DISAGREEMENT_WARNING
+        if note not in warnings:
+            warnings.append(note)
+
+
 def _check(name: str, passed: bool, message: str, checks: List[VerificationCheck], errors: List[str]) -> None:
     checks.append(
         VerificationCheck(
@@ -208,11 +329,14 @@ def verify_program(
     question: str,
     supporting_facts: Optional[List[RetrievalResult]] = None,
     extra_checks: Optional[Sequence[VerificationCheck]] = None,
+    identity_facts: Optional[Sequence[RetrievalResult]] = None,
 ) -> VerificationResult:
     """Check a program result against its facts, its arithmetic, and the question.
 
     ``extra_checks`` are checks made elsewhere, for example of an LLM plan against the
     question (layer 3). A FAIL among them rejects the answer like any other critical check.
+    ``identity_facts`` are lines of the balance sheets that hold a line-440 input
+    (TOTAL_RESOURCES_IDENTITY_CODES); without them the 440 identities are NOT_RUN.
     """
     checks: List[VerificationCheck] = []
     errors: List[str] = []
@@ -236,6 +360,7 @@ def verify_program(
             checks, errors,
         )
         _check_fact_item(step, fact, checks, errors)
+        _check_total_resources(step, fact, identity_facts or (), checks, errors, warnings)
         _check(
             f"program_provenance_{step.step_id}",
             bool(fact.source_path) and fact.page >= 1 and bool(fact.row_id),

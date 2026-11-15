@@ -7,7 +7,7 @@ client-agnostic application service.
 import logging
 from pathlib import Path
 import time
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any, Dict, List, Optional, Sequence, Set, Union
 
 _logger = logging.getLogger(__name__)
 
@@ -36,7 +36,11 @@ from src.financial.program.grounding import check_plan, gate_reason
 from src.financial.program.llm_planner import LLMPlanner, LLMPlanOutcome
 from src.financial.program.models import Program
 from src.financial.program.planner import names_stated_period, plan_question
-from src.financial.program.verifier import verify_program
+from src.financial.program.verifier import (
+    TOTAL_RESOURCES_IDENTITY_CODES,
+    TOTAL_RESOURCES_LINE_CODE,
+    verify_program,
+)
 from src.financial.reasoning import (
     FinancialReasoningEngine,
     FinancialReasoningRequest,
@@ -143,19 +147,7 @@ class FinRAGApplication:
         input_codes = {inp.line_code for inp in res.inputs}
 
         def same_period_facts(anchor: RetrievalResult, line_code: str) -> List[RetrievalResult]:
-            query = FinancialQuery(
-                ticker=anchor.ticker,
-                year=anchor.year,
-                statement_scope=anchor.statement_scope,
-                line_code=line_code,
-            )
-            return [
-                fact
-                for fact in self.retriever.retrieve(query, top_k=50)
-                if fact.fact_id not in input_ids
-                and fact.statement_type == anchor.statement_type
-                and not is_opening_period_label(fact.period_label)
-            ]
+            return self._same_period_facts(anchor, line_code, input_ids)
 
         supporting: List[RetrievalResult] = []
 
@@ -184,6 +176,45 @@ class FinRAGApplication:
                     supporting.append(facts[0])
 
         return supporting
+
+    def _same_period_facts(
+        self, anchor: RetrievalResult, line_code: str, exclude_ids: Set[str]
+    ) -> List[RetrievalResult]:
+        """Closing-balance facts of one line for the anchor's company, year, scope and statement."""
+        query = FinancialQuery(
+            ticker=anchor.ticker,
+            year=anchor.year,
+            statement_scope=anchor.statement_scope,
+            line_code=line_code,
+        )
+        return [
+            fact
+            for fact in self.retriever.retrieve(query, top_k=50)
+            if fact.fact_id not in exclude_ids
+            and fact.statement_type == anchor.statement_type
+            and not is_opening_period_label(fact.period_label)
+        ]
+
+    def _collect_identity_facts(self, res: FinancialResult) -> List[RetrievalResult]:
+        """Lines of the balance sheet that holds each line-440 input, for the program verifier.
+
+        Only the same report and column as the input are kept; the verifier decides
+        whether a line has one value. These facts never feed the answer.
+        """
+        if self.retriever is None:
+            return []
+        input_ids = {inp.fact_id for inp in res.inputs}
+        facts: List[RetrievalResult] = []
+        for inp in res.inputs:
+            if inp.line_code != TOTAL_RESOURCES_LINE_CODE:
+                continue
+            for line_code in TOTAL_RESOURCES_IDENTITY_CODES:
+                facts.extend(
+                    fact
+                    for fact in self._same_period_facts(inp, line_code, input_ids)
+                    if fact.document_id == inp.document_id and fact.is_comparative == inp.is_comparative
+                )
+        return facts
 
     def ask(self, raw_query: str) -> FinRAGResponse:
         """Process a natural language financial question end-to-end."""
@@ -486,6 +517,7 @@ class FinRAGApplication:
                 clean_query,
                 supporting_facts=self._collect_supporting_facts(res),
                 extra_checks=extra_checks,
+                identity_facts=self._collect_identity_facts(res),
             )
             return self._to_response(res, ver_res, raw_query, resolved_dto, t0, planner=planner)
         except Exception as e:

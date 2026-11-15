@@ -1,6 +1,6 @@
 {
-  "run_at": "2026-11-13T19:25:14+00:00",
-  "commit": "b826c45",
+  "run_at": "2026-11-15T03:41:33+00:00",
+  "commit": "bbeb128",
   "configuration": "layer 3 on",
   "provider": "groq",
   "model": "openai/gpt-oss-120b",
@@ -12,26 +12,27 @@
   "sealed_excluded": 246,
   "processed": 766,
   "stopped": null,
-  "elapsed_s": 57.1,
+  "elapsed_s": 114.9,
   "status_counts": {
-    "ERROR": 639,
-    "WARNING": 35,
-    "SUCCESS": 91,
-    "REJECTED": 1
+    "ERROR": 607,
+    "WARNING": 45,
+    "SUCCESS": 112,
+    "REJECTED": 2
   },
   "answered_by_layer": {
-    "refused": 640,
-    "template_lookup": 42,
-    "resolution": 28,
+    "refused": 609,
+    "template_lookup": 64,
+    "resolution": 27,
     "llm": 17,
-    "template_program": 39
+    "template_program": 49
   },
   "gate_reasons": {
-    "no_catalog_item": 214,
-    "company_without_facts": 138,
+    "no_catalog_item": 151,
+    "company_without_facts": 136,
     "company_out_of_scope": 25,
-    "unexplained_words": 131,
-    "numeric_literal": 70,
+    "unexplained_words": 151,
+    "item_not_offered_to_llm": 7,
+    "numeric_literal": 71,
     "no_company": 22
   },
   "llm_outcomes": {
@@ -61,10 +62,10 @@
   },
   "answer_latency_ms_layer3": {
     "n": 17,
-    "median": 574.0,
-    "p90": 765.8,
-    "max": 1102.1,
-    "total": 9276.2
+    "median": 842.8,
+    "p90": 1147.3,
+    "max": 1400.1,
+    "total": 13244.1
   },
   "pacing": {
     "tokens_per_minute_budget": 7000,

@@ -73,6 +73,10 @@ LINE_ITEMS: List[LineItem] = [
     LineItem("long_term_financial_investments", "Đầu tư tài chính dài hạn", "250", BALANCE_SHEET, ("tài chính",), ("các khoản đầu tư tài chính dài hạn", "đầu tư tài chính dài hạn")),
     LineItem("investment_in_subsidiaries", "Đầu tư vào công ty con", "251", BALANCE_SHEET, ("công ty con",), ("đầu tư vào các công ty con", "đầu tư vào công ty con")),
     LineItem("investments_in_associates", "Đầu tư vào công ty liên doanh, liên kết", "252", BALANCE_SHEET, ("liên",), ("đầu tư vào các công ty liên doanh, liên kết", "đầu tư vào công ty liên doanh, liên kết", "đầu tư vào công ty liên doanh và liên kết", "đầu tư vào công ty liên doanh liên kết", "đầu tư liên doanh, liên kết")),
+    # The same line read through the "đầu tư vào công ty liên kết" alias: only a label that
+    # names associates qualifies, so a line holding joint ventures only ("Đầu tư vào công ty
+    # liên doanh") is not read for associates. No phrase of its own.
+    LineItem("investments_in_associates_labelled", "Đầu tư vào công ty liên doanh, liên kết", "252", BALANCE_SHEET, ("liên kết",), ()),
     LineItem("prepaid_expenses_long", "Chi phí trả trước dài hạn", "261", BALANCE_SHEET, ("trả trước",), ("chi phí trả trước dài hạn",)),
     LineItem("deferred_tax_assets", "Tài sản thuế thu nhập hoãn lại", "262", BALANCE_SHEET, ("hoãn lại",), ("tài sản thuế thu nhập doanh nghiệp hoãn lại", "tài sản thuế thu nhập hoãn lại", "tài sản thuế hoãn lại")),
     LineItem("goodwill", "Lợi thế thương mại", "269", BALANCE_SHEET, ("thương mại",), ("lợi thế thương mại",)),
@@ -110,7 +114,7 @@ ITEM_ALIASES: List[Tuple[str, str, str]] = [
     (r"\beps\b", "basic_eps", EPS_ALIAS_ASSUMPTION),
     # Owner decision 2026-11-14 (P4.3): "đầu tư vào công ty liên kết" is read as line 252,
     # which also holds joint ventures; the answer says so.
-    (r"\bđầu tư vào (?:các )?công ty liên kết\b", "investments_in_associates", ASSOCIATES_ALIAS_ASSUMPTION),
+    (r"\bđầu tư vào (?:các )?công ty liên kết\b", "investments_in_associates_labelled", ASSOCIATES_ALIAS_ASSUMPTION),
 ]
 # A bare profit word asked in đồng per share is basic EPS too; matched only after the catalog
 # phrases, so "lợi nhuận sau thuế ... đồng/cổ phiếu" (an amount per share) is not.
@@ -153,7 +157,8 @@ COMPOSITE_ITEMS: Dict[str, Tuple[str, Tuple[str, str], str]] = {
 LAYER3_EXCLUDED_ITEMS = frozenset({
     "other_short_term_receivables", "prepaid_expenses_short", "long_term_prepayments_to_suppliers",
     "investment_property", "construction_in_progress", "long_term_financial_investments",
-    "investment_in_subsidiaries", "investments_in_associates", "prepaid_expenses_long",
+    "investment_in_subsidiaries", "investments_in_associates", "investments_in_associates_labelled",
+    "prepaid_expenses_long",
     "deferred_tax_assets", "goodwill", "taxes_payable_to_state", "bonus_welfare_fund",
     "total_liabilities_and_equity",
 })

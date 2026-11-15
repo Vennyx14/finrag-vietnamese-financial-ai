@@ -120,7 +120,8 @@ class TestWordingsThatMustNotBeConfused:
             ("Giá trị còn lại của TSCĐ hữu hình của ZQX cuối năm 2024", "tangible_fixed_assets"),
             ("Giá trị còn lại của bất động sản đầu tư của ZQX cuối năm 2024", "investment_property"),
             ("Đầu tư vào công ty liên doanh, liên kết của ZQX cuối năm 2024", "investments_in_associates"),
-            ("Đầu tư vào các công ty liên kết của ZQX cuối năm 2024", "investments_in_associates"),
+            # The alias reads line 252 only where its label names associates.
+            ("Đầu tư vào các công ty liên kết của ZQX cuối năm 2024", "investments_in_associates_labelled"),
         ],
     )
     def test_reads_the_right_line(self, question, item):
@@ -182,7 +183,7 @@ class TestLayer3IsUnchanged:
         assert hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest() == PROMPT_SHA256_BEFORE_P4_3
 
     def test_new_lines_are_not_offered_to_the_llm(self):
-        assert LAYER3_EXCLUDED_ITEMS == set(NEW_LINES)
+        assert LAYER3_EXCLUDED_ITEMS == set(NEW_LINES) | {"investments_in_associates_labelled"}
         assert not set(PLAN_ITEMS) & set(NEW_LINES)
         assert not set(PLAN_ITEMS.values()) & set(NEW_LINES)
 
@@ -197,14 +198,14 @@ class TestLayer3IsUnchanged:
         assert gate_reason("Giá trị ghi sổ vốn cổ phần của ZQX cuối năm 2024") is None
 
 
-def _row(ticker, row, line_code, label, value, unit="VND", scope="consolidated", period_label="Số cuối năm"):
-    doc = f"{ticker}_financial_statements_2024_{scope}"
+def _row(ticker, row, line_code, label, value, unit="VND", scope="consolidated", period_label="Số cuối năm", year=2024):
+    doc = f"{ticker}_financial_statements_{year}_{scope}"
     table = f"{doc}_p9_t0"
     return {
         "fact_id": f"{table}_r{row}_c1",
         "document_id": doc,
         "ticker": ticker,
-        "year": 2024,
+        "year": year,
         "statement_scope": scope,
         "page": 9,
         "table_id": table,
@@ -215,7 +216,7 @@ def _row(ticker, row, line_code, label, value, unit="VND", scope="consolidated",
         "value": float(value),
         "unit": unit,
         "currency": "VND",
-        "source_path": f"data/external/synthetic/{ticker}/2024/{doc}/{doc}_extracted.txt",
+        "source_path": f"data/external/synthetic/{ticker}/{year}/{doc}/{doc}_extracted.txt",
         "period_label": period_label,
     }
 
@@ -229,12 +230,52 @@ def app(tmp_path_factory):
             _row("ZQP", 2, "322", "9. Quỹ khen thưởng, phúc lợi", 7_000_000_000),
             _row("ZQP", 3, "440", "TỔNG CỘNG NGUỒN VỐN (440 = 300 + 400)", 900_000_000_000),
             _row("ZQP", 4, "251", "1. Đầu tư vào công ty con", 300_000_000_000, scope="separate"),
+            # The same balance sheet: 440 = 270 = 300 + 400.
+            _row("ZQP", 5, "270", "TỔNG CỘNG TÀI SẢN (270 = 100 + 200)", 900_000_000_000),
+            _row("ZQP", 6, "300", "C. NỢ PHẢI TRẢ", 400_000_000_000),
+            _row("ZQP", 7, "400", "D. VỐN CHỦ SỞ HỮU", 500_000_000_000),
+            # ZQR 2024: line 440 misread as 280bn (the page says 880bn = 270 = 380bn + 500bn).
+            _row("ZQR", 0, "440", "TỔNG CỘNG NGUỒN VỐN", 280_000_000_000),
+            _row("ZQR", 1, "270", "TỔNG CỘNG TÀI SẢN", 880_000_000_000),
+            _row("ZQR", 2, "300", "C. NỢ PHẢI TRẢ", 380_000_000_000),
+            _row("ZQR", 3, "400", "D. VỐN CHỦ SỞ HỮU", 500_000_000_000),
+            # ZQR 2023 is consistent: 800bn = 300bn + 500bn.
+            _row("ZQR", 0, "440", "TỔNG CỘNG NGUỒN VỐN", 800_000_000_000, year=2023),
+            _row("ZQR", 1, "270", "TỔNG CỘNG TÀI SẢN", 800_000_000_000, year=2023),
+            _row("ZQR", 2, "300", "C. NỢ PHẢI TRẢ", 300_000_000_000, year=2023),
+            _row("ZQR", 3, "400", "D. VỐN CHỦ SỞ HỮU", 500_000_000_000, year=2023),
+            # ZQS: line 440 with no other line of its balance sheet.
+            _row("ZQS", 0, "440", "TỔNG CỘNG NGUỒN VỐN", 700_000_000_000),
+            # ZQU, an older layout: minority interest (439) sits outside equity (400).
+            _row("ZQU", 0, "440", "TỔNG CỘNG NGUỒN VỐN", 1_000_000_000_000),
+            _row("ZQU", 1, "270", "TỔNG CỘNG TÀI SẢN", 1_000_000_000_000),
+            _row("ZQU", 2, "300", "A. NỢ PHẢI TRẢ", 600_000_000_000),
+            _row("ZQU", 3, "400", "B. VỐN CHỦ SỞ HỮU", 350_000_000_000),
+            _row("ZQU", 4, "439", "C. LỢI ÍCH CỦA CỔ ĐÔNG THIỂU SỐ", 50_000_000_000),
+            # ZQK, a 2015 transitional layout: minority interest coded 429 but printed outside 400.
+            _row("ZQK", 0, "440", "TỔNG CỘNG NGUỒN VỐN (440 = 300 + 400)", 1_000_000_000_000),
+            _row("ZQK", 1, "270", "TỔNG CỘNG TÀI SẢN", 1_000_000_000_000),
+            _row("ZQK", 2, "300", "C - NỢ PHẢI TRẢ", 600_000_000_000),
+            _row("ZQK", 3, "400", "D - VỐN CHỦ SỞ HỮU", 300_000_000_000),
+            _row("ZQK", 4, "429", "E. LỢI ÍCH CỔ ĐÔNG KHÔNG KIỂM SOÁT", 100_000_000_000),
+            # ZQM: 440 is 10 million VND off both identities (one digit), under the 1e-4 gap.
+            _row("ZQM", 0, "440", "TỔNG CỘNG NGUỒN VỐN", 1_000_010_000_000),
+            _row("ZQM", 1, "270", "TỔNG CỘNG TÀI SẢN", 1_000_000_000_000),
+            _row("ZQM", 2, "300", "C. NỢ PHẢI TRẢ", 600_000_000_000),
+            _row("ZQM", 3, "400", "D. VỐN CHỦ SỞ HỮU", 400_000_000_000),
+            # ZQV: 440 = 300 + 400, but line 270 is misread (1,100bn for 1,000bn).
+            _row("ZQV", 0, "440", "TỔNG CỘNG NGUỒN VỐN", 1_000_000_000_000),
+            _row("ZQV", 1, "270", "TỔNG CỘNG TÀI SẢN", 1_100_000_000_000),
+            _row("ZQV", 2, "300", "C. NỢ PHẢI TRẢ", 600_000_000_000),
+            _row("ZQV", 3, "400", "D. VỐN CHỦ SỞ HỮU", 400_000_000_000),
             # An older template prints taxes payable under code 322 and investment
             # property's neighbour (construction in progress) under 230.
             _row("ZQO", 0, "322", "5. Thuế và các khoản phải nộp Nhà nước", 3_000_000_000),
             _row("ZQO", 1, "230", "4. Chi phí xây dựng cơ bản dở dang", 50_000_000_000),
             # Line 250 holding "other long-term assets" in another layout.
             _row("ZQO", 2, "250", "V. Tài sản dài hạn khác", 8_000_000_000),
+            # Line 252 holding joint ventures only.
+            _row("ZQO", 3, "252", "1. Đầu tư vào công ty liên doanh", 10_000_000_000),
         ]
     )
     path = tmp_path_factory.mktemp("p4_3") / "facts.parquet"
@@ -350,3 +391,121 @@ class TestRealData:
     def test_cost_of_investment_property_stays_refused(self, real_app):
         response = real_app.ask("Nguyên giá bất động sản đầu tư của công ty mẹ VRE cuối năm 2024 là bao nhiêu?")
         assert not answered(response)
+
+
+def check_status(response, prefix):
+    return {check.name: check.status for check in response.verification.checks if check.name.startswith(prefix)}
+
+
+class TestTotalResourcesIdentity:
+    """Line 440 is checked against 270 and 300 + 400 of the same balance sheet (principle 23)."""
+
+    def test_consistent_line_440_passes_both_identities(self, app):
+        response = app.ask("Tổng cộng nguồn vốn của ZQP cuối năm 2024 là bao nhiêu?")
+        assert response.status == ResponseStatus.SUCCESS
+        statuses = check_status(response, "program_identity_440")
+        assert len(statuses) == 2 and set(statuses.values()) == {"PASS"}
+
+    def test_misread_line_440_is_rejected(self, app):
+        response = app.ask("Tổng cộng nguồn vốn của ZQR cuối năm 2024 là bao nhiêu?")
+        assert response.status == ResponseStatus.REJECTED
+        assert set(check_status(response, "program_identity_440").values()) == {"FAIL"}
+
+    def test_growth_over_a_misread_year_is_rejected(self, app):
+        response = app.ask("Tăng trưởng tổng nguồn vốn của ZQR năm 2024 so với năm 2023")
+        assert response.status == ResponseStatus.REJECTED
+        statuses = check_status(response, "program_identity_440")
+        assert "FAIL" in statuses.values() and "PASS" in statuses.values()
+
+    def test_comparison_of_two_companies_checks_each_line_440(self, app):
+        response = app.ask("Công ty nào có tổng nguồn vốn cao hơn năm 2024, ZQP hay ZQR?")
+        assert response.status == ResponseStatus.REJECTED
+
+    def test_older_layout_with_minority_interest_outside_equity_passes(self, app):
+        response = app.ask("Tổng cộng nguồn vốn của ZQU cuối năm 2024 là bao nhiêu?")
+        assert response.status == ResponseStatus.SUCCESS
+        assert set(check_status(response, "program_identity_440").values()) == {"PASS"}
+
+    def test_transitional_layout_with_line_429_outside_equity_passes(self, app):
+        response = app.ask("Tổng cộng nguồn vốn của ZQK cuối năm 2024 là bao nhiêu?")
+        assert response.status == ResponseStatus.SUCCESS
+        assert set(check_status(response, "program_identity_440").values()) == {"PASS"}
+
+    def test_one_identity_holding_turns_the_other_failure_into_a_warning(self, app):
+        # 440 agrees with 300 + 400, printed apart from it; the misread is in line 270.
+        response = app.ask("Tổng cộng nguồn vốn của ZQV cuối năm 2024 là bao nhiêu?")
+        assert response.status == ResponseStatus.WARNING
+        assert response.calculation.value == 1_000_000_000_000.0
+        statuses = check_status(response, "program_identity_440")
+        assert statuses == {"program_identity_440_300_400_#0": "PASS", "program_identity_440_270_#0": "WARNING"}
+
+    def test_small_gap_above_rounding_is_a_warning_not_a_pass(self, app):
+        response = app.ask("Tổng cộng nguồn vốn của ZQM cuối năm 2024 là bao nhiêu?")
+        assert response.status == ResponseStatus.WARNING
+        assert set(check_status(response, "program_identity_440").values()) == {"WARNING"}
+
+    def test_no_line_to_check_against_is_not_run_and_warns(self, app):
+        response = app.ask("Tổng cộng nguồn vốn của ZQS cuối năm 2024 là bao nhiêu?")
+        assert response.status == ResponseStatus.WARNING
+        assert set(check_status(response, "program_identity_440").values()) == {"NOT_RUN"}
+        assert any("Mã số 440" in warning for warning in response.verification.warnings)
+
+
+class TestAssociatesAliasNeedsAnAssociatesLabel:
+    def test_alias_is_refused_for_a_joint_ventures_only_line(self, app):
+        response = app.ask("Đầu tư vào công ty liên kết của ZQO cuối năm 2024 là bao nhiêu?")
+        assert not answered(response)
+        assert response.error_category == ErrorCategory.DATA_NOT_FOUND
+
+    def test_full_line_name_still_reads_the_joint_ventures_only_line(self, app):
+        response = app.ask("Đầu tư vào công ty liên doanh, liên kết của ZQO cuối năm 2024 là bao nhiêu?")
+        assert response.status == ResponseStatus.SUCCESS
+        assert response.calculation.value == 10_000_000_000.0
+
+
+@pytest.mark.requires_full_data
+@pytest.mark.skipif(not PARQUET_PATH.exists(), reason="needs data/processed/financial_facts.parquet")
+class TestRealDataIdentities:
+    @pytest.mark.parametrize(
+        "question",
+        [
+            # GEX 2016 consolidated p8: OCR reads 440 as 2.785.145.866.086; line 270 on p7 is 8.785.145.866.086.
+            "Tổng cộng nguồn vốn của GEX cuối năm 2016 là bao nhiêu?",
+            "Tăng trưởng tổng nguồn vốn của GEX năm 2017 so với năm 2016",
+            # GAS 2015 consolidated p9: line 440 equals neither 300 + 400 nor 270.
+            "Tổng cộng nguồn vốn của GAS cuối năm 2015 là bao nhiêu?",
+            # DXG 2018 consolidated p8: 440 read as 1.372.814.746.541; 300 + 400 = 13.728.714.740.541.
+            "Tổng cộng nguồn vốn của DXG cuối năm 2018 là bao nhiêu?",
+        ],
+    )
+    def test_misread_line_440_is_rejected(self, real_app, question):
+        assert real_app.ask(question).status == ResponseStatus.REJECTED
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Tổng cộng nguồn vốn của công ty mẹ VRE cuối năm 2024 là bao nhiêu?",
+            "Tổng cộng nguồn vốn của VNM cuối năm 2025 là bao nhiêu?",
+        ],
+    )
+    def test_consistent_line_440_passes(self, real_app, question):
+        response = real_app.ask(question)
+        assert answered(response)
+        assert set(check_status(response, "program_identity_440").values()) == {"PASS"}
+
+    def test_one_digit_misread_of_line_440_is_a_warning(self, real_app):
+        # GAS 2018 consolidated p8: 440 = 62.614.410.245.293; 270 = 300 + 400 = 62.614.420.245.293.
+        response = real_app.ask("Tổng cộng nguồn vốn của GAS cuối năm 2018 là bao nhiêu?")
+        assert response.status == ResponseStatus.WARNING
+        assert set(check_status(response, "program_identity_440").values()) == {"WARNING"}
+
+    def test_minority_interest_outside_equity_in_2015_layout(self, real_app):
+        # FIT 2015 consolidated p6: 440 = 300 + 400 + 429 ("E. LỢI ÍCH CỔ ĐÔNG KHÔNG KIỂM SOÁT") = 270.
+        response = real_app.ask("Tổng cộng nguồn vốn của FIT cuối năm 2015 là bao nhiêu?")
+        assert answered(response)
+        assert set(check_status(response, "program_identity_440").values()) == {"PASS"}
+
+    def test_associates_alias_refused_for_mwg_joint_ventures_line(self, real_app):
+        # MWG 2022 consolidated p7 line 252 is labelled "Đầu tư vào công ty liên doanh".
+        assert not answered(real_app.ask("Đầu tư vào công ty liên kết của MWG cuối năm 2022 là bao nhiêu?"))
+        assert answered(real_app.ask("Đầu tư vào công ty liên doanh, liên kết của MWG cuối năm 2022 là bao nhiêu?"))
