@@ -21,7 +21,7 @@ Read `AGENTS.md` rule 12 and [.codex/README.md](../../../.codex/README.md). The 
 | `finrag_reviewer` OR `finrag_verifier` | `gpt-6.1-sol` / high | Independent correctness review OR validation assessment |
 | `finrag_worker_deep` | `gpt-6-astra` / high | Difficult high-risk reasoning or an evidenced escalation |
 
-The role files are authoritative for model/effort; an explicit spawn cannot override fixed role settings. Do not use non-GPT providers, Claude Code, Gemini CLI or a nested Codex CLI to launch workers. If a model or native delegation is unavailable, report the failure; use an available suitable GPT role if it fits the task and owner's preferences, or report a blocker. Never claim an unexecuted model ran. The table is an initial policy, not measured cost or quality.
+The role files are authoritative for model/effort; an explicit spawn cannot override fixed role settings. Do not use non-GPT providers, Claude Code, Gemini CLI or a nested Codex CLI to launch your own Codex workers. A call to another client's agent is not a Codex worker and is allowed only as `AGENTS.md` rule 13 describes (within a task the coordinator opened, never to a vendor already in the call chain); you answer for your GPT subagents, and the caller checks only your report and diff. If a model or native delegation is unavailable, report the failure; use an available suitable GPT role if it fits the task and owner's preferences, or report a blocker. Never claim an unexecuted model ran. The table is an initial policy, not measured cost or quality.
 
 ## Dispatch
 

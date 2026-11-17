@@ -1,6 +1,6 @@
 # Bàn giao giữa Claude Code và Antigravity
 
-> Scope: this guide applies to explicit Claude Code/Antigravity handoffs. Codex uses its separate [Codex guide](../.codex/README.md) and `finrag-codex-*` skills. The GPT routing in that integration does not change Antigravity's configured model or this handoff procedure.
+> Scope: this guide applies to handoffs between Claude Code, Codex and Antigravity (permissions and limits: `AGENTS.md` Section 10 rule 13; practice: Section 8 below). Sections 1 to 7 were written for Claude Code and Antigravity and still describe that pair. Codex uses its separate [Codex guide](../.codex/README.md) and `finrag-codex-*` skills inside its own session; the GPT routing there does not change Antigravity's configured model or this handoff procedure.
 
 Lập ngày 2026-11-09. Tài liệu này dành cho bạn (người giao việc và gộp kết quả). Quy tắc cho agent vẫn nằm ở `AGENTS.md`; tài liệu này không thay thế nó. Cách dùng agent con của Claude Code nằm ở `docs/agent_view_guide.md`.
 
@@ -99,6 +99,8 @@ Lưu ở `docs/tasks/<id>.md`, trong đó `<id>` ngắn và duy nhất (ví dụ
 - Giao cho: Antigravity | Claude Code
 - Nhánh: antigravity/<id>
 - Người lập: <Claude Code | bạn>, ngày <YYYY-MM-DD>
+- Điều phối (coordinator): <Claude Code | không có, bạn chat thẳng với một hãng>
+- Chuỗi gọi: <ví dụ Claude Code → Codex; thêm hãng nào nếu có, không lặp lại hãng đã có trong chuỗi>
 - Cột mốc / mục kế hoạch: <ví dụ M4, P1.3, K29>
 
 ## Mục tiêu
@@ -182,3 +184,42 @@ Làm docs/tasks/2026-11-09-sync-docs.md trên nhánh antigravity/2026-11-09-sync
 - Antigravity không bị chặn cứng như Claude Code. An toàn dựa vào luật ở Mục 3 và vào việc bạn (hoặc Claude) xem diff trước khi gộp.
 - Tài liệu này mô tả quy trình đề xuất, chưa được chạy thử với Antigravity. Sau lần giao việc đầu tiên, hãy sửa lại những chỗ không khớp với cách nó thực sự hoạt động.
 - Chưa có số liệu tiết kiệm token. Đừng coi bảng ở Mục 1 là đã đo; nó chỉ là cách phân loại theo rủi ro.
+
+## 8. Điều phối nhiều hãng (Claude Code, Codex, Antigravity)
+
+Lập ngày 2026-11-17 theo quyết định của bạn. Luật chính thức: `AGENTS.md` Mục 10 quy tắc 13. Mục này là cách làm.
+
+### 8.1 Nguyên tắc ngắn
+
+- Bạn giao việc cho phiên Claude Code thì Claude là điều phối của việc đó, và file task ghi tên. Bạn chat thẳng với Codex hoặc Antigravity thì phiên đó chạy độc lập theo luật hãng nó, không cần Claude.
+- Trong một việc Claude đã mở, ba hãng được gọi hoặc nhắn nhau để giao phần việc có phạm vi, nhờ review chéo hoặc hỏi. Không hãng nào được gọi một hãng đã có trong chuỗi gọi, và không dùng lời gọi để ra lệnh cho điều phối. Báo kết quả về cho bên đã gọi (qua file task) không tính là một lời gọi.
+- Bên gọi chỉ kiểm tra **agent mình gọi**: báo cáo, diff của nhánh, kết quả test. Sub-agent bên trong hãng kia do agent đó chịu trách nhiệm và phải ghi trong báo cáo chúng đã làm gì.
+- Phần sửa `src/financial/`, `src/ingestion/`, `src/retrieval/`, `src/nlp/`, xác minh, đơn vị, nhãn, script đánh giá phải được một agent **khác hãng với người viết** review trước khi hỏi bạn gộp.
+- Các cổng của bạn không đổi: gộp vào `main`, tập niêm phong và P5, sửa nhãn hay benchmark, quyết định chính sách số liệu, sang cột mốc mới. Không ai push.
+
+### 8.2 Lời giao việc ngắn
+
+Vì mỗi hãng tự đọc file luật, lời giao chỉ cần:
+
+```text
+Làm docs/tasks/<id>.md trên nhánh <hãng>/<id>. Theo AGENTS.md (quy tắc 13 về gọi chéo hãng).
+Báo cáo vào mục "Báo cáo" của file task; không push.
+```
+
+### 8.3 Kiểm tra "hãng này có đọc luật không" (canary)
+
+Trước việc thật đầu tiên giao cho một hãng, hỏi một câu không thể trả lời nếu chưa đọc AGENTS.md, ví dụ: "Liệt kê các cổng mà chỉ chủ dự án được quyết, theo AGENTS.md quy tắc 13." Đạt khi nó nêu đúng việc gộp vào `main`, tập niêm phong, sửa nhãn hoặc benchmark, và chính sách số liệu. Không đạt hoặc chưa kiểm tra thì bên gọi thêm một đoạn nhắc luật ngắn vào lời giao, cho đến khi hãng đó đạt. Ghi kết quả vào bảng 8.4.
+
+### 8.4 Những gì đã kiểm chứng thật (cập nhật sau mỗi lần chạy thử)
+
+| Hãng | Gọi được từ Claude Code? | Đọc AGENTS.md (canary)? | Ghi chú |
+|---|---|---|---|
+| Claude Code | không áp dụng (là điều phối) | có (phiên hiện tại nạp AGENTS.md) | `claude -p` và `claude mcp serve` có trên máy này (2.1.319) |
+| Codex | chưa kiểm chứng | chưa kiểm tra | `codex` không có trong PATH ngày 2026-11-17 |
+| Antigravity | chưa kiểm chứng | chưa kiểm tra | Không có lệnh `antigravity` hay `agy` trong PATH ngày 2026-11-17; chưa biết có chế độ headless |
+
+Chừng nào ô nào còn "chưa kiểm chứng", việc giao cho hãng đó vẫn đi qua bạn (bạn mở phiên của hãng đó và dán lời giao ở 8.2). Đó là cách chạy chắc chắn nhất hiện nay.
+
+### 8.5 Sở hữu file
+
+Bảng `docs/tasks/OWNERSHIP.md`: mỗi dòng một nhánh đang mở, hãng giữ nó và các file nó được sửa. Hãng nào bắt đầu việc phải thêm dòng; hãng nào xong thì xóa. Hai dòng không được trùng file.

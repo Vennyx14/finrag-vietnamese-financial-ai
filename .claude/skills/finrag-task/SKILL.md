@@ -127,6 +127,8 @@ Cost rules (every spawn starts cold and reloads AGENTS.md and this skill, so eac
 9. **Clean up.** `git worktree remove <path>` (run `git worktree unlock <path>` first if it is locked), then `git branch -d <branch>`. Never `--force` on a branch that is not merged. Never push.
 10. **Next.** Propose the next plan step and wait for the owner.
 
+**Calling Codex or Antigravity (AGENTS.md rule 13, `docs/agent_handoff.md` Section 8).** As coordinator you may hand a scoped part of a task to the other clients, or review their branch. Write the task file first (it names you as coordinator and the call chain), add a row to `docs/tasks/OWNERSHIP.md`, and give the other client only the task path plus "follow AGENTS.md" (add the rule reminder only if `docs/agent_handoff.md` 8.4 shows it has not passed the canary). Check the agent you called, meaning its report, the branch diff and the test counts; do not read its subagents' work. Only call a client if 8.4 says it was verified from here; otherwise tell the owner what to paste into that client. Do not call a client already in the chain, and the other client never commands you. Code the other client wrote under the paths rule 13 lists gets a `finrag-reviewer` pass from Claude; code you or a Claude worker wrote there gets a review from the other vendor when available.
+
 Three tiers. **Opus high is the default for code and logic**; Sonnet only for work with no judgement in it; Opus max only for the rows marked max below.
 
 | Task | Worker | Independent review (`finrag-reviewer`) |

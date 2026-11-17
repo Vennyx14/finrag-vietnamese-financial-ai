@@ -30,7 +30,7 @@ For example, ask: `Fix K29 within the approved scope. Choose the GPT worker and 
 | `finrag_reviewer`, `finrag_verifier` | `gpt-6.1-sol` | high | Correctness review or validation assessment |
 | `finrag_worker_deep` | `gpt-6-astra` | high | Difficult high-risk work or an evidenced escalation |
 
-These are initial choices, not measured cost/quality improvements. Use the fewest agents needed; do not ask reviewer and verifier to investigate the same concern. Fixed model/effort in a role takes precedence over explicit spawn overrides. Report unavailable models; use another suitable available GPT role when it fits the task or report a blocker. Do not launch Claude/Gemini or a nested Codex CLI for delegation. Reading shared domain references under `.claude/skills/` does not invoke Claude or change the application's LLM provider.
+These are initial choices, not measured cost/quality improvements. Use the fewest agents needed; do not ask reviewer and verifier to investigate the same concern. Fixed model/effort in a role takes precedence over explicit spawn overrides. Report unavailable models; use another suitable available GPT role when it fits the task or report a blocker. Do not launch Claude/Gemini or a nested Codex CLI as your own subagents; cross-client calls follow `AGENTS.md` rule 13 only (within a task a coordinator opened, never back to a vendor already in the chain). Reading shared domain references under `.claude/skills/` does not invoke Claude or change the application's LLM provider.
 
 ## Prepare a worker checkout (Windows / PowerShell)
 
