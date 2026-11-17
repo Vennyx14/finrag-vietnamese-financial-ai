@@ -71,8 +71,16 @@ Các nhóm này chồng lấn nhau, nên tổng không bằng 655.
 | **P8** | Hoàn thiện sản phẩm và tái lập | — | Toàn bộ | Quyết định công khai repo |
 | **P9** | Mở rộng phạm vi (tùy chọn) | Deferred | Toàn bộ | Duyệt từng hạng mục |
 | **P10** | Luận văn | — | Bản nháp kỹ thuật | Viết, làm việc với giảng viên, bảo vệ |
+| **P11** | Nền tảng mở rộng (tầng A) | Deferred | Gần như toàn bộ | Duyệt bắt đầu phần mở rộng, chọn hạng mục |
+| **P12** | Phân tích tài chính xác định (tầng B) | Deferred | Toàn bộ | Duyệt danh sách chỉ số, tên gọi, nguồn phân ngành |
+| **P13** | Multi-agent phân tích có cổng kiểm chứng (tầng C) | Deferred | Toàn bộ | Duyệt thiết kế, chi phí API, bật trên UI |
+| **P14** | Tín hiệu và khuyến nghị đầu tư (tầng D, nghiên cứu) | Deferred | Code, backtest | Kiểm tra pháp lý, duyệt nguồn dữ liệu giá |
+| **P15** | Nghiên cứu mở rộng (tầng E) | Deferred | Toàn bộ | Duyệt chi phí GPU/API |
+| **P16** | Sản phẩm hóa (tầng F) | Deferred | Toàn bộ | Duyệt API, triển khai, dữ liệu trực tuyến |
 
 Thứ tự đề xuất: P0 → P1 → P2 → P3 → P4 → P5 → P6 → P7 → P8 → P10. P9 chỉ làm khi còn thời gian và bạn đồng ý.
+
+**Roadmap cơ bản là P0 đến P8.** Phần mở rộng P11 đến P16 chỉ bắt đầu sau khi P0 đến P8 xong và bạn duyệt ở P11.0. Thứ tự trong phần mở rộng: P11 → P12 → P13 → P14; P15 có thể chạy song song với P12 và P13; P16 làm sau P13. P10 (luận văn) có thể viết song song với phần mở rộng; phần nào vào luận văn do bạn quyết ở P11.0.
 
 Nếu thiếu thời gian, điểm dừng an toàn là sau P7: hệ thống chạy được, có số đo và có phân tích lỗi đủ cho một luận văn.
 
@@ -257,6 +265,111 @@ Các mục này đang bị hoãn trong `AGENTS.md`. Agent chỉ bắt đầu khi
 
 ---
 
+# Phần mở rộng (P11 đến P16)
+
+Thêm ngày 2026-11-17 theo yêu cầu của bạn. Mục tiêu dài hạn là vượt ra ngoài hỏi đáp: phân tích tình hình doanh nghiệp, giải thích, và hỗ trợ quyết định đầu tư, mà vẫn giữ điều làm nên giá trị của FinRAG: mọi con số do code tính, có vết về ô nguồn và được kiểm tra. Vì vậy mỗi tầng chỉ dùng kết quả đã kiểm chứng của tầng dưới. Các tầng này khớp với mục "Future work" trong README (tầng A đến F).
+
+Quy tắc chung cho cả phần mở rộng:
+
+- Không bước nào bắt đầu trước P11.0. Các hạng mục này vẫn nằm ngoài phạm vi sản phẩm hiện tại theo `AGENTS.md` Mục 1 và Mục 5 (Deferred) cho tới khi bạn duyệt.
+- Tiêu chí bật tùy loại thay đổi. Thay đổi làm đổi câu trả lời, bản phân tích hoặc tín hiệu: phải có thí nghiệm cho thấy hơn baseline, và không có câu nào trước đúng nay sai trên silver. Thay đổi công cụ (UI, ghi log, API, đóng gói): có test, chạy được, và không làm đổi câu trả lời nào (so báo cáo độ phủ trước và sau).
+- Các nguyên tắc 16 đến 23 vẫn áp dụng: LLM không làm phép tính, không chạy code tùy ý, không lặng lẽ quay về câu trả lời khác, ghi lại giả định, kiểm tra độc lập với phần suy luận.
+- Mọi phụ thuộc mới (thư viện, model embedding, framework agent, cơ sở dữ liệu) cần lý do viết ra (nguyên tắc 10) và được thêm vào `pyproject.toml` và `requirements.txt`.
+
+---
+
+## P11. Nền tảng mở rộng (tầng A)
+
+| Bước | Nhãn | Việc |
+|---|---|---|
+| P11.0 | **[DUYỆT]** | Bắt đầu phần mở rộng? Điều kiện: P0 đến P8 xong (cổng M4 đã đo, có evaluator M5, có thí nghiệm M6, có lệnh tái lập). Bạn chọn hạng mục nào làm, và phần nào đưa vào luận văn. |
+| P11.1 | **[DUYỆT]** + **[AUTO]** | Hoàn tất các hướng mở rộng độ phủ còn lại nếu chưa làm: P4.2 (chuỗi nhiều kỳ, CAGR), P4.4 (bảng thuyết minh), xếp hạng từ ba công ty trở lên (phần còn lại của P4.1), và các mục P9 (biểu mẫu ngân hàng, bảo hiểm, chứng khoán; adapter OCR). Không làm lại; chỉ tham chiếu các bước đó. |
+| P11.2 | **[AUTO]** | Ontology kế toán: mô tả phân cấp mã số theo Thông tư 200/133 (dòng cha bằng tổng dòng con, dấu, từ đồng nghĩa) thành một file dữ liệu có test, không cần cơ sở dữ liệu đồ thị trừ khi có lý do. Từ đó sinh kiểm tra đẳng thức cha–con cho các dòng catalog chưa có kiểm tra độc lập (K52 (d)). Báo cáo: số dòng có kiểm tra độc lập trước và sau, số câu đổi sang WARNING hoặc REJECTED. |
+| P11.3 | **[DUYỆT]** + **[AUTO]** | Truy hồi dense hoặc hybrid để ánh xạ cách diễn đạt câu hỏi sang dòng catalog (không dùng để chọn con số). Thí nghiệm: BM25, dense, và kết hợp theo thứ hạng (RRF) trên tập câu chia theo công ty. Chỉ giữ khi độ phủ an toàn tăng mà tỷ lệ sai-mà-vẫn-được-xác-minh không tăng. Bạn duyệt chọn model embedding chạy cục bộ hay qua API. |
+| P11.4 | **[AUTO]** | Ngày của báo cáo, tách theo loại: ngày ký, ngày phát hành, ngày công bố ra thị trường. Mỗi ngày lưu kèm loại và nguồn (metadata, văn bản báo cáo, hay nguồn ngoài). Ba ngày này có thể khác nhau, nên không suy ngày công bố từ ngày ký. Không tìm được thì ghi `unknown`, không đoán. Chỉ ngày công bố có nguồn mới được dùng cho P14. |
+| P11.5 | **[DUYỆT]** + **[AUTO]** | Tập kiểm tra mới: nếu adapter OCR ở P9 đã có, tạo một tập câu hỏi mới trên báo cáo hệ thống chưa từng thấy, niêm phong theo cách của `docs/holdout_v1_seal.md`, vì tập niêm phong hiện tại chỉ dùng được một lần. |
+| P11.6 | **[DUYỆT]** + **[AUTO]** | Đồ thị tri thức doanh nghiệp, một hướng nghiên cứu riêng, khác ontology ở P11.2: quan hệ công ty mẹ–con, công ty liên kết, tỷ lệ sở hữu, và lãnh đạo nếu có nguồn; dùng cho câu hỏi cấp tập đoàn và có thể thử truy hồi kiểu GraphRAG. Bước đầu: kiểm tra xem thuyết minh trong corpus OCR có liệt kê công ty con, công ty liên kết đủ rõ để trích xuất không; quan hệ lãnh đạo và tin tức cần nguồn khác, bạn duyệt nguồn. Mỗi cạnh của đồ thị giữ vết về đoạn văn nguồn. Đo độ đúng trích xuất trên một mẫu có nhãn trước khi đồ thị được dùng để trả lời. Chỉ dùng cơ sở dữ liệu đồ thị (ví dụ Neo4j) khi có lý do. |
+
+**Xong khi:** mỗi hạng mục được duyệt có test, có báo cáo đổi trạng thái, và không có câu nào trước đúng nay sai trên silver.
+
+---
+
+## P12. Phân tích tài chính xác định (tầng B)
+
+Mọi chỉ số do code tính từ dữ kiện đã kiểm chứng; LLM không tham gia.
+
+| Bước | Nhãn | Việc |
+|---|---|---|
+| P12.1 | **[DUYỆT]** | Danh sách chỉ số và mô hình. Agent đề xuất, mỗi mục kèm định nghĩa đã công bố và nguồn trích dẫn: phân tích DuPont của ROE; thanh khoản, đòn bẩy, hiệu quả hoạt động, chất lượng dòng tiền; Piotroski F-score; Altman Z-score; Beneish M-score; chất lượng dồn tích. Lưu ý cho bạn: các mô hình này được xây trên doanh nghiệp nước ngoài, nên phải chọn biến thể (ví dụ biến thể Altman cho thị trường mới nổi) và ghi lựa chọn đó thành giả định hiện cho người dùng. Bạn duyệt tên tiếng Việt như đã làm với dòng catalog. |
+| P12.2 | **[AUTO]** | Viết các chỉ số trong một gói mới (đề xuất `src/financial/analysis/`). Mỗi chỉ số là một hàm thuần nhận dữ kiện đã kiểm chứng và trả kết quả có vết. Thiếu đầu vào thì trả `NOT_RUN` hoặc từ chối, không tự điền. |
+| P12.3 | **[AUTO]** | Test: giá trị tính tay trên mini fixture, test công thức theo tài liệu gốc, test thiếu dữ liệu, test đơn vị (tỷ lệ, lần, điểm phần trăm). |
+| P12.4 | **[DUYỆT]** | Nguồn phân ngành để so sánh cùng ngành. ViFinQA có thể không có phân ngành; agent kiểm tra và đề xuất nguồn, kèm giấy phép. |
+| P12.5 | **[AUTO]** | Trang "tình hình doanh nghiệp" trên UI theo mã và năm: bảng chỉ số, xu hướng nhiều năm, so sánh cùng ngành, cờ cảnh báo kèm luật đã đặt ra cờ đó. Mỗi con số mở được vết về ô nguồn. |
+| P12.6 | **[AUTO]** | Đánh giá: so một mẫu chỉ số với giá trị tính tay từ trang gốc (nhãn silver, ghi rõ chưa có người kiểm định); báo cáo tỷ lệ chỉ số bị `NOT_RUN` vì thiếu dữ liệu, theo từng chỉ số. |
+
+**Xong khi:** mọi chỉ số được duyệt có test và có vết, trang phân tích chạy được trên dữ liệu thật, và có bảng đánh giá kèm cỡ mẫu.
+
+---
+
+## P13. Multi-agent phân tích có cổng kiểm chứng (tầng C)
+
+| Bước | Nhãn | Việc |
+|---|---|---|
+| P13.1 | **[DUYỆT]** | Thiết kế luồng: một máy trạng thái tường minh viết bằng Python, có giới hạn số bước và số câu hỏi con; hay một framework (ví dụ LangGraph). Đề xuất: **tự viết trước** (nguyên tắc 10 và 11); chỉ dùng framework khi có lý do đo được. |
+| P13.2 | **[AUTO]** | Planner agent: chia một yêu cầu phân tích thành các câu hỏi con mà pipeline hỗ trợ. Đầu ra là JSON được kiểm tra chặt như lớp 3; câu hỏi con không hỗ trợ được ghi lại là "không phân tích được", không bị bỏ qua lặng lẽ. |
+| P13.3 | **[AUTO]** | Data agent: chỉ được gọi `FinRAGApplication.ask` và các hàm của P12. Không gọi mạng khác, không chạy code. |
+| P13.4 | **[AUTO]** | Analyst agent: chỉ dùng kết quả VERIFIED hoặc WARNING (WARNING thì phải nêu cảnh báo). Đầu ra là danh sách nhận định có cấu trúc (loại nhận định: giá trị, so sánh, xu hướng, nguyên nhân theo báo cáo; toán hạng; mã bước trong vết), sau đó mới được diễn đạt thành câu tiếng Việt. Câu văn không gắn được với nhận định nào thì không được hiện. |
+| P13.5 | **[AUTO]** | Critic xác định (không phải LLM), là **giả thuyết thiết kế cần đo**, không phải bảo đảm: so mọi con số, đơn vị và hướng so sánh hoặc xu hướng trong từng nhận định với kết quả đã tính, và kiểm tra câu tiếng Việt khớp với nhận định của nó. Nhận định không có căn cứ bị bỏ; nếu bỏ quá ngưỡng thì cả bản phân tích bị REJECTED. Kiểm tra theo từ khóa có thể bỏ sót phủ định, quan hệ nhân quả, và so sánh không dùng từ khóa; vì vậy P13.7 đo tỷ lệ bỏ sót. Có thể thêm một critic LLM khác họ model làm thí nghiệm, không thay critic xác định. |
+| P13.6 | **[DUYỆT]** + **[AUTO]** | Bằng chứng văn bản cho câu "vì sao" (báo cáo ban lãnh đạo, thuyết minh): đưa các đoạn văn vào chỉ mục, trích dẫn tới đoạn. Phần lý giải ghi rõ "theo báo cáo của công ty", tách khỏi con số đã tính, không phải kết luận của hệ thống. |
+| P13.7 | **[AUTO]** | Đánh giá: tập bản phân tích có nhãn theo từng câu (câu đúng, sai, không có căn cứ); so có và không có critic; đo tỷ lệ critic bỏ sót (câu sai hoặc không có căn cứ mà vẫn được hiện) và tỷ lệ bỏ nhầm câu đúng, kèm khoảng Wilson; báo cáo độ trễ, số lượt gọi và chi phí. Ragas hoặc LLM-as-judge chỉ là số phụ, dùng model khác họ với model viết phân tích. |
+| P13.8 | **[DUYỆT]** | Bật trên UI với nhãn "thử nghiệm"? Đề xuất: bật nếu tỷ lệ câu sai mà không bị critic bắt nằm dưới ngưỡng bạn chọn trước khi đo. |
+
+**Xong khi:** có báo cáo `docs/p13_multi_agent_report.md` với số đo theo từng câu, có so sánh có/không critic, và bạn đã trả lời P13.8.
+
+---
+
+## P14. Tín hiệu và khuyến nghị đầu tư (tầng D, nghiên cứu)
+
+Rủi ro cao nhất trong phần mở rộng. Kết quả được trình bày như kết quả nghiên cứu, kèm cảnh báo. LLM không bao giờ tự đưa khuyến nghị dạng tự do.
+
+| Bước | Nhãn | Việc |
+|---|---|---|
+| P14.1 | **[BẠN]** | Kiểm tra pháp lý: tư vấn đầu tư chứng khoán là hoạt động có quản lý ở Việt Nam. Hỏi giảng viên hoặc người có chuyên môn luật, rồi quyết định chỉ để nghiên cứu hay công khai. Agent chưa kiểm tra văn bản luật hiện hành. |
+| P14.2 | **[DUYỆT]** | Nguồn dữ liệu giá đã điều chỉnh, sự kiện doanh nghiệp (chia tách, cổ tức) và danh sách mã hủy niêm yết. Agent kiểm tra giấy phép và điều khoản sử dụng trước khi tải (ADR-0001, ADR-0003); dữ liệu nằm ngoài Git. |
+| P14.3 | **[AUTO]** | Tín hiệu theo luật từ điểm số của P12 (ví dụ lọc theo F-score hoặc Z-score). Mỗi tín hiệu ghi luật, đầu vào, kỳ hạn nắm giữ, và có vết về dữ kiện. |
+| P14.4 | **[DUYỆT]** + **[AUTO]** | Backtest theo thời điểm: chỉ dùng báo cáo có ngày công bố ra thị trường có nguồn (P11.4) trước ngày giao dịch. Báo cáo không có ngày đó thì loại khỏi backtest, hoặc dùng một độ trễ bảo thủ ghi rõ (ví dụ hạn nộp báo cáo năm theo quy định); bạn duyệt chọn cách nào trước khi chạy, và báo cáo ghi số trường hợp bị loại. Tính cả mã đã hủy niêm yết, tính cả mã đã hủy niêm yết, có phí giao dịch, có giai đoạn ngoài mẫu được chốt trước khi chạy, so với chỉ số thị trường, báo cáo kèm khoảng tin cậy. |
+| P14.5 | **[DUYỆT]** | Cách trình bày: chỉ trong luận văn, hay cả trên UI với cảnh báo. Nếu backtest không hơn baseline thì báo đúng như vậy; kết quả âm vẫn là kết quả. |
+
+**Xong khi:** có báo cáo `docs/p14_signals_report.md` với luật, dữ liệu, giai đoạn, kết quả ngoài mẫu và khoảng tin cậy, và bạn đã trả lời P14.5.
+
+---
+
+## P15. Nghiên cứu mở rộng (tầng E)
+
+| Bước | Nhãn | Việc |
+|---|---|---|
+| P15.1 | **[AUTO]** | Dự đoán có chọn lọc: đường cong rủi ro–độ phủ và từ chối có hiệu chỉnh, cho thấy mỗi điểm độ phủ tăng thêm phải trả bằng bao nhiêu tỷ lệ sai-mà-vẫn-được-xác-minh. |
+| P15.2 | **[DUYỆT]** + **[AUTO]** | Mở rộng thang baseline của P7.2: thêm một model nhỏ fine-tune trên các chương trình đã kiểm chứng. Bạn duyệt chi phí GPU hoặc API. |
+| P15.3 | **[AUTO]** | Bộ đánh giá tiêm lỗi ở mức OCR, chọn dữ kiện và đơn vị, để đo bộ xác minh bắt được gì (bộ mutation hiện tại chỉ tiêm lỗi sau bước suy luận). |
+| P15.4 | **[AUTO]** | Bộ dữ liệu ngoài (P6.5) và bộ gold có người duyệt (P6.4), nếu chưa có. Chỉ tham chiếu, không làm lại. |
+
+**Xong khi:** mỗi thí nghiệm được duyệt có báo cáo với cỡ mẫu và khoảng tin cậy.
+
+---
+
+## P16. Sản phẩm hóa (tầng F)
+
+| Bước | Nhãn | Việc |
+|---|---|---|
+| P16.1 | **[DUYỆT]** | REST API (ví dụ FastAPI). Nếu chọn, bước này thay câu trả lời của P8.5. |
+| P16.2 | **[AUTO]** | Đóng gói container, ghi log và vết yêu cầu, cổng đánh giá hồi quy trong CI dùng mini fixture. |
+| P16.3 | **[AUTO]** | Ngân sách chi phí và độ trễ cho các đường có LLM; dashboard đánh giá. |
+| P16.4 | **[DUYỆT]** | Dữ liệu thị trường trực tuyến và cảnh báo (giá, tin tức). Chỉ làm khi P14 cho kết quả dương và P14.1 đã có câu trả lời pháp lý. |
+
+**Xong khi:** mỗi hạng mục được duyệt có test, có hướng dẫn chạy trong README, và CI xanh.
+
+---
+
 ## Tổng hợp việc bạn phải làm thủ công
 
 | Khi nào | Việc | Thời gian ước tính |
@@ -267,9 +380,12 @@ Các mục này đang bị hoãn trong `AGENTS.md`. Agent chỉ bắt đầu khi
 | P6.4 (tùy chọn) | Tìm người có nền tảng kế toán duyệt 50 đến 100 câu | Phụ thuộc người duyệt |
 | P7.5 | Quyết định chi phí API nếu cần | Vài phút |
 | P8.6 | Quyết định công khai repo | Vài phút |
+| P11.0 | Quyết định bắt đầu phần mở rộng, chọn hạng mục và phần đưa vào luận văn | Vài phút |
+| P12.1, P12.4 | Duyệt danh sách chỉ số, tên gọi, nguồn phân ngành | Vài phút mỗi lần |
+| P14.1 | Kiểm tra pháp lý về khuyến nghị đầu tư | Phụ thuộc người tư vấn |
 | P10 | Viết, làm việc với giảng viên, bảo vệ luận văn | Phần lớn công sức của bạn |
 
-Mọi việc còn lại, gồm code, test, đo đạc, gán nhãn silver, báo cáo và tài liệu, là **[AUTO]**.
+Phần lớn việc còn lại, gồm code, test, đo đạc, gán nhãn silver, báo cáo và tài liệu, là **[AUTO]**. Khi cần dữ liệu mới, chi phí, quyền truy cập, người duyệt nhãn hoặc một quyết định nghiên cứu, agent dừng lại hỏi bạn.
 
 ## Rủi ro chính
 
@@ -280,3 +396,6 @@ Mọi việc còn lại, gồm code, test, đo đạc, gán nhãn silver, báo c
 | Gói API miễn phí bị giới hạn hoặc đổi điều khoản | Thí nghiệm P7 chậm hoặc không chạy lại được | Bộ đệm đĩa ở P2.4; hỗ trợ nhiều nhà cung cấp |
 | Mất file holdout hoặc dữ liệu cục bộ | Mất tập niêm phong, không tái lập được | P0.3 |
 | Tập niêm phong dùng một lần | Sau P5 không còn tập kiểm tra sạch trên corpus này | P5.2, P6.5, hoặc adapter OCR ở P9 để có báo cáo mới |
+| Phần mở rộng làm chậm roadmap cơ bản | Luận văn thiếu số đo của cổng M4 và M5 | P11 đến P16 chỉ bắt đầu sau P0 đến P8 (P11.0) |
+| Bản phân tích của agent có câu sai nghe hợp lý | Người đọc tin vào câu không có căn cứ | Nhận định có cấu trúc (P13.4) và critic xác định (P13.5); đo tỷ lệ bỏ sót theo từng câu ở P13.7; critic không được coi là bảo đảm |
+| Khuyến nghị đầu tư vướng pháp lý hoặc backtest bị thiên lệch | Không công khai được, hoặc kết quả sai | P14.1; backtest theo thời điểm, có mã hủy niêm yết và giai đoạn ngoài mẫu chốt trước (P14.4) |
