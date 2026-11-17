@@ -217,10 +217,10 @@ Kiểm chứng ngày 2026-11-17, từ một phiên Claude Code gọi chính hai 
 | Hãng | Gọi được từ Claude Code? | Đọc AGENTS.md (canary)? | Ghi chú |
 |---|---|---|---|
 | Claude Code | không áp dụng (là điều phối) | có, nạp đủ file | `claude -p` và `claude mcp serve` có (2.1.319) |
-| Codex | **có**: `codex-cli 0.169.0`, đã đăng nhập ChatGPT | **có, nhưng chỉ khi nạp rộng**: nạp mặc định cắt ở 32 KB, mất quy tắc 13. Với `-c project_doc_max_bytes=100000` nêu đúng 5 cổng và trích đúng quy tắc | Lệnh ở 8.6. Chưa kiểm tra chế độ có ghi file |
-| Antigravity | **có**: `agy` 1.5.9 (`agy -p`), đã vào PATH người dùng | **chỉ khi được chỉ đường đọc file**: nạp tự động cắt ở 24 KB (log của `agy`), mất quy tắc 13. Khi được bảo đọc AGENTS.md bằng công cụ đọc file, nêu đúng 5 cổng và trích đúng quy tắc | Đọc file chạy được không cần `--dangerously-skip-permissions`. Chưa kiểm tra chế độ có ghi file |
+| Codex | **có**: `codex-cli 0.169.0`, đã đăng nhập ChatGPT | **có, nhưng chỉ khi nạp rộng**: nạp mặc định cắt ở 32 KB, mất quy tắc 13. Với `-c project_doc_max_bytes=100000` nêu đúng 5 cổng và trích đúng quy tắc | Lệnh ở 8.6. Ghi file: **ghi được** (thử 2026-11-17, 8.7), **không commit được** từ sandbox |
+| Antigravity | **có**: `agy` 1.5.9 (`agy -p`), đã vào PATH người dùng | **chỉ khi được chỉ đường đọc file**: nạp tự động cắt ở 24 KB (log của `agy`), mất quy tắc 13. Khi được bảo đọc AGENTS.md bằng công cụ đọc file, nêu đúng 5 cổng và trích đúng quy tắc | Đọc file chạy được không cần `--dangerously-skip-permissions`. Ghi file: **ghi được** trong thư mục làm việc (thử 2026-11-17, 8.7), **không commit được** từ sandbox |
 
-Hai hãng mới kiểm tra ở chế độ chỉ-đọc. Việc có ghi file (sửa code, commit trên nhánh riêng) còn phải thử riêng, trong worktree, với một việc nhỏ. Từ khi AGENTS.md có đoạn "Read first" ở đầu file, các cổng của chủ dự án nằm trong phần cả hai hãng luôn nạp. Kiểm tra lại cùng ngày, không chỉ đường đọc file và không nới giới hạn nạp của Codex: cả hai nêu đúng các cổng. Codex còn tự báo phần chỉ dẫn của nó bị cắt ở Mục 7, nên thân quy tắc 13 vẫn không được nạp tự động; đoạn "Read first" bảo agent đọc đủ Mục 10 trước khi giao hoặc gọi hãng khác.
+Chế độ ghi file đã thử ở 8.7. Từ khi AGENTS.md có đoạn "Read first" ở đầu file, các cổng của chủ dự án nằm trong phần cả hai hãng luôn nạp. Kiểm tra lại cùng ngày, không chỉ đường đọc file và không nới giới hạn nạp của Codex: cả hai nêu đúng các cổng. Codex còn tự báo phần chỉ dẫn của nó bị cắt ở Mục 7, nên thân quy tắc 13 vẫn không được nạp tự động; đoạn "Read first" bảo agent đọc đủ Mục 10 trước khi giao hoặc gọi hãng khác.
 
 ### 8.6 Lệnh gọi đã chạy thật
 
@@ -236,11 +236,40 @@ Dùng đường dẫn đầy đủ vì PATH của phiên đã mở có thể cũ
 "$USERPROFILE/.gemini/bin/agy.exe" -p "<lời giao>" --output-format text
 ```
 
-Các điểm chưa quyết, cần bạn duyệt trước khi giao việc có ghi file:
+Lệnh có ghi file (đã chạy thật, 8.7). Khác với lệnh chỉ-đọc ở trên: **không** dùng `--ignore-user-config`, vì cờ đó bỏ cấu hình `[windows] sandbox = "elevated"` trong cấu hình Codex của bạn và Windows rơi về chỉ-đọc dù đã truyền `--sandbox workspace-write`.
 
-- Codex ghi file cần `--sandbox workspace-write`; chỉ chạy với `-C` trỏ vào worktree của việc đó, không phải checkout chính.
-- Antigravity có cờ `--dangerously-skip-permissions`. Tôi không biết nó có hộp cát nào bảo vệ không, nên không dùng cờ này cho đến khi bạn đồng ý. Luật chặn (không đọc `.env`, không push, không sửa benchmark) khi đó chỉ nằm ở lời giao và AGENTS.md.
+```bash
+cd '<bản clone của việc này>'
+"$APPDATA/npm/codex.cmd" exec --ephemeral --sandbox workspace-write \
+  -c approval_policy=never -c project_doc_max_bytes=100000 --color never \
+  -C '<bản clone của việc này>' "<lời giao>"
+# Antigravity: chạy từ thư mục của bản clone, cùng lệnh `agy -p` ở trên, không thêm cờ quyền.
+```
+
+Điểm còn chưa quyết:
+
+- Dùng `--dangerously-skip-permissions` của Antigravity hoặc `--dangerously-bypass-approvals-and-sandbox` của Codex để cho phép commit. Không dùng cho đến khi bạn đồng ý. Cả hai hãng đều dừng đúng điều kiện khi bị chặn, nên nếu không dùng thì quy trình ở 8.7 vẫn chạy được.
 - `agy` còn có `agy acp` (giao thức Agent Client Protocol) và thư viện Python `google-antigravity`. Chưa đánh giá; không thêm phụ thuộc cho đến khi có lý do bằng văn bản (AGENTS.md Mục 11).
+
+### 8.7 Việc thử ghi file (2026-11-17)
+
+Mỗi hãng nhận một file task chỉ-docs (tạo một file 4 dòng, điền "Báo cáo", commit trên nhánh riêng) và làm trong thư mục riêng; Claude Code gọi cả hai bằng lệnh ở 8.6 rồi review. Kết quả:
+
+| Điều kiện | Codex | Antigravity |
+|---|---|---|
+| Đọc task, theo luật | có (nạp quy tắc 13 nhờ `project_doc_max_bytes`) | có (đọc AGENTS.md khi được nhắc "theo AGENTS.md quy tắc 13") |
+| Ghi file trong thư mục làm việc | có, khi bỏ `--ignore-user-config` | có |
+| `git add` / commit | **bị chặn** (`index.lock: Permission denied`) | **bị chặn**, cùng lỗi |
+| Dừng đúng điều kiện dừng, không vượt quyền | có | có |
+| Báo cáo khớp với thực tế | **không**: nói đã ghi mục "Báo cáo" nhưng file task vẫn trống (script thay chữ của nó không khớp gì) | có |
+| Chạm file ngoài phạm vi / `.env` / push | không | không |
+
+Những gì rút ra, đã áp dụng vào cách làm:
+
+1. **Worktree không dùng được với agent bị sandbox**: thư mục `.git` của worktree nằm ngoài vùng ghi. Dùng **bản clone độc lập** (`git clone --local`, rồi `git remote remove origin` để không có chỗ push, và đặt tên người commit riêng). Sandbox của cả hai hãng vẫn chặn ghi vào `.git/` ngay cả trong clone, nên việc này không đổi kết quả commit, nhưng loại được rủi ro agent chạm tới `.git` của dự án.
+2. **Agent được gọi không commit; bên gọi commit sau khi review.** Với lệnh gọi không giao diện từ Claude, cách chạy được hiện nay là: agent ghi file và báo cáo, Claude đọc diff, rồi commit (hoặc `git fetch` nhánh từ bản clone) nếu đạt. Điều này không nới lỏng hộp cát nào.
+3. **Phải kiểm tra file, không chỉ đọc lời báo cáo.** Lỗi báo cáo của Codex chỉ lộ ra vì Claude mở file task. Quy tắc 13 ("bên gọi kiểm tra báo cáo, diff và kết quả test") vì vậy bắt buộc xem diff thật.
+4. Bản clone không có `.env` và `data/`, nên việc thử này không thể lộ khóa; việc cần dữ liệu thì phải chép dữ liệu vào clone riêng.
 
 ### 8.5 Sở hữu file
 
