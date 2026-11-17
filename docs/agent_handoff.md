@@ -212,13 +212,35 @@ Trước việc thật đầu tiên giao cho một hãng, hỏi một câu khôn
 
 ### 8.4 Những gì đã kiểm chứng thật (cập nhật sau mỗi lần chạy thử)
 
+Kiểm chứng ngày 2026-11-17, từ một phiên Claude Code gọi chính hai CLI này (không chỉ do hãng đó tự báo cáo). Cả hai lần gọi chỉ-đọc, `git status` sạch sau đó.
+
 | Hãng | Gọi được từ Claude Code? | Đọc AGENTS.md (canary)? | Ghi chú |
 |---|---|---|---|
-| Claude Code | không áp dụng (là điều phối) | có (phiên hiện tại nạp AGENTS.md) | `claude -p` và `claude mcp serve` có trên máy này (2.1.319) |
-| Codex | chưa kiểm chứng | chưa kiểm tra | `codex` không có trong PATH ngày 2026-11-17 |
-| Antigravity | chưa kiểm chứng | chưa kiểm tra | Không có lệnh `antigravity` hay `agy` trong PATH ngày 2026-11-17; chưa biết có chế độ headless |
+| Claude Code | không áp dụng (là điều phối) | có, nạp đủ file | `claude -p` và `claude mcp serve` có (2.1.319) |
+| Codex | **có**: `codex-cli 0.169.0`, đã đăng nhập ChatGPT | **có, nhưng chỉ khi nạp rộng**: nạp mặc định cắt ở 32 KB, mất quy tắc 13. Với `-c project_doc_max_bytes=100000` nêu đúng 5 cổng và trích đúng quy tắc | Lệnh ở 8.6. Chưa kiểm tra chế độ có ghi file |
+| Antigravity | **có**: `agy` 1.5.9 (`agy -p`), đã vào PATH người dùng | **chỉ khi được chỉ đường đọc file**: nạp tự động cắt ở 24 KB (log của `agy`), mất quy tắc 13. Khi được bảo đọc AGENTS.md bằng công cụ đọc file, nêu đúng 5 cổng và trích đúng quy tắc | Đọc file chạy được không cần `--dangerously-skip-permissions`. Chưa kiểm tra chế độ có ghi file |
 
-Chừng nào ô nào còn "chưa kiểm chứng", việc giao cho hãng đó vẫn đi qua bạn (bạn mở phiên của hãng đó và dán lời giao ở 8.2). Đó là cách chạy chắc chắn nhất hiện nay.
+Hai hãng mới kiểm tra ở chế độ chỉ-đọc. Việc có ghi file (sửa code, commit trên nhánh riêng) còn phải thử riêng, trong worktree, với một việc nhỏ. Từ khi AGENTS.md có đoạn "Read first" ở đầu file, các cổng của chủ dự án nằm trong phần cả hai hãng luôn nạp. Kiểm tra lại cùng ngày, không chỉ đường đọc file và không nới giới hạn nạp của Codex: cả hai nêu đúng các cổng. Codex còn tự báo phần chỉ dẫn của nó bị cắt ở Mục 7, nên thân quy tắc 13 vẫn không được nạp tự động; đoạn "Read first" bảo agent đọc đủ Mục 10 trước khi giao hoặc gọi hãng khác.
+
+### 8.6 Lệnh gọi đã chạy thật
+
+Dùng đường dẫn đầy đủ vì PATH của phiên đã mở có thể cũ. Cú pháp dưới đây chạy được từ Git Bash; Codex báo cáo bản PowerShell tương đương.
+
+```bash
+# Codex, chỉ-đọc, không hỏi duyệt. project_doc_max_bytes để nạp đủ AGENTS.md.
+"$APPDATA/npm/codex.cmd" -a never exec --ignore-user-config --ephemeral \
+  --sandbox read-only -c project_doc_max_bytes=100000 --color never \
+  -C '<đường dẫn checkout>' "<lời giao>"
+
+# Antigravity, không giao diện. Lời giao phải bảo nó đọc AGENTS.md.
+"$USERPROFILE/.gemini/bin/agy.exe" -p "<lời giao>" --output-format text
+```
+
+Các điểm chưa quyết, cần bạn duyệt trước khi giao việc có ghi file:
+
+- Codex ghi file cần `--sandbox workspace-write`; chỉ chạy với `-C` trỏ vào worktree của việc đó, không phải checkout chính.
+- Antigravity có cờ `--dangerously-skip-permissions`. Tôi không biết nó có hộp cát nào bảo vệ không, nên không dùng cờ này cho đến khi bạn đồng ý. Luật chặn (không đọc `.env`, không push, không sửa benchmark) khi đó chỉ nằm ở lời giao và AGENTS.md.
+- `agy` còn có `agy acp` (giao thức Agent Client Protocol) và thư viện Python `google-antigravity`. Chưa đánh giá; không thêm phụ thuộc cho đến khi có lý do bằng văn bản (AGENTS.md Mục 11).
 
 ### 8.5 Sở hữu file
 

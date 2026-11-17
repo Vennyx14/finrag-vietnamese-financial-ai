@@ -6,6 +6,8 @@ This file is the operating contract for every human or AI agent (including Antig
 
 **Precedence:** explicit user instruction in the current task > this file > README.md / PRODUCT.md / DESIGN.md / docs/. If two documents disagree, do not silently pick one: report the conflict and ask.
 
+**Read first.** Some clients load only the first 24 to 32 KB of this file, and Section 10 rule 13 starts near byte 42,000. Whatever you load, these hold: only the owner decides merging into `main`, anything touching the sealed holdout or the M4 gate (P5), editing labels, benchmarks or gold files, financial-policy decisions, and advancing a milestone. Nobody pushes, opens a PR, or reads or prints `.env`. A called agent never commands the coordinator. Before delegating or calling another client, read Section 10 rules 11 to 13 and `docs/agent_handoff.md` Section 8 in full.
+
 **Client scope:** the project, financial, data, evaluation and approval rules are shared. A client-specific model, dispatch command, permission setting or worktree convention applies only to that client. Identify the executing client from the actual session, not the model's brand or a referenced directory name. Reading another client's reference does not activate its integration. If the client is unknown, apply the shared contract and leave model/tool selection to the host rather than importing another client's defaults.
 
 | Source | Applies to | Responsibility |
