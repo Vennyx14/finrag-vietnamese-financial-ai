@@ -139,7 +139,7 @@ def main():
             render_showcase_banner(active_query)
 
         with st.spinner("Đang phân giải câu hỏi, truy xuất BCTC và kiểm định tính toán..."):
-            resp: FinRAGResponse = app.ask(active_query)
+            resp: FinRAGResponse = app.ask(active_query).for_display()
 
         # Handle Error / Safe Abstention
         if resp.status == ResponseStatus.ERROR:

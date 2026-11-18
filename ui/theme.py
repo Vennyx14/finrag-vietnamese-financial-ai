@@ -26,6 +26,7 @@ from src.application.models import (
     ResponseStatus,
     VerificationCheckDTO,
     VerificationDTO,
+    format_vi_number,
 )
 
 
@@ -781,16 +782,17 @@ def _build_substituted_formula(calc: CalculationDTO, evidence: List[EvidenceDTO]
             f"<strong>{_esc(calc.formatted_value)}</strong>"
         )
 
-    if op in {"yoy_growth", "percentage_change"} and len(evidence) >= 2:
-        ev_curr = evidence[0]
-        ev_prior = evidence[1]
-        return (
-            f"Tăng trưởng YoY = "
-            f"({_esc(ev_curr.formatted_value)} [{ev_curr.fiscal_year}] &minus; "
-            f"{_esc(ev_prior.formatted_value)} [{ev_prior.fiscal_year}]) &divide; "
-            f"{_esc(ev_prior.formatted_value)} = "
-            f"<strong>{_esc(calc.formatted_value)}</strong>"
-        )
+    if op in {"yoy_growth", "percentage_change"} and len(evidence) == 2:
+        ev_prior, ev_curr = sorted(evidence, key=lambda fact: fact.fiscal_year)
+        if ev_curr.fiscal_year > ev_prior.fiscal_year:
+            prior_value = _esc(ev_prior.formatted_value)
+            divisor = f"|{prior_value}|" if ev_prior.value < 0 else prior_value
+            return (
+                f"{_esc(calc.display_name)} = "
+                f"({_esc(ev_curr.formatted_value)} [{ev_curr.fiscal_year}] &minus; "
+                f"{prior_value} [{ev_prior.fiscal_year}]) &divide; "
+                f"{divisor} = <strong>{_esc(calc.formatted_value)}</strong>"
+            )
 
     return f"{_esc(calc.formula)} = <strong>{_esc(calc.formatted_value)}</strong>"
 
@@ -918,7 +920,7 @@ def render_tier_4_evidence(evidence: List[EvidenceDTO], latency_ms: float):
             <span class="finrag-tier-num">TẦNG 04</span>
             <span class="finrag-tier-title">Dẫn chứng & Chuỗi trích lục BCTC (Evidence Provenance)</span>
         </div>
-        <div class="finrag-tier-meta">Số ô trích lục: <strong>{len(evidence)} ô BCTC</strong> · {latency_ms:.1f}ms</div>
+        <div class="finrag-tier-meta">Số ô trích lục: <strong>{len(evidence)} ô BCTC</strong> · {format_vi_number(latency_ms, 1)} ms</div>
     </div>
     """
     st.markdown(html_header, unsafe_allow_html=True)
@@ -941,7 +943,7 @@ def render_tier_4_evidence(evidence: List[EvidenceDTO], latency_ms: float):
                 </div>
                 <div class="finrag-ev-val-block">
                     <div class="finrag-ev-value">{_esc(ev.formatted_value)}</div>
-                    <div class="finrag-ev-exact">{ev.value:,.0f} {_esc(ev.unit or 'VND')}</div>
+                    <div class="finrag-ev-exact">Giá trị trên báo cáo: {_esc(ev.source_value_display)}</div>
                 </div>
             </div>
             <div class="finrag-ev-coords-grid">
@@ -980,11 +982,16 @@ def render_tier_5_audit(resp: FinRAGResponse):
         c1, c2, c3 = st.columns(3)
         c1.markdown(f"**Truy vấn:** `{resp.query}`")
         c2.markdown(f"**Trạng thái:** `{resp.status.value}` (Trusted: `{resp.is_trusted}`)")
-        c3.markdown(f"**Độ trễ xử lý:** `{resp.latency_ms:.2f}ms`")
+        c3.markdown(f"**Độ trễ xử lý:** `{format_vi_number(resp.latency_ms, 2)} ms`")
 
         if resp.calculation and resp.calculation.methodology:
             st.markdown(f"**Ghi chú phương pháp luận:** {resp.calculation.methodology}")
 
+        if resp.trace and any(step.unit_scale != 1.0 for step in resp.trace.steps):
+            st.caption(
+                "Trong dấu vết tính toán, output_value là giá trị đã quy đổi. "
+                "unit_scale ghi hệ số đã áp dụng từ báo cáo nguồn."
+            )
         st.json(resp.model_dump())
 
 

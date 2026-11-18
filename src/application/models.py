@@ -4,6 +4,7 @@ Decouples UI presentation from internal reasoning and verification implementatio
 providing a stable, client-agnostic contract.
 """
 
+from decimal import Decimal
 from enum import Enum
 import math
 from typing import Any, Dict, List, Optional
@@ -74,6 +75,47 @@ def format_metric_value(value: Optional[float], unit: str, operation: str = "ide
     return (f"{value:.4f}", f"{value}")
 
 
+_MONEY_UNITS_VI = {
+    "VND": "đồng",
+    "nghìn VND": "nghìn đồng",
+    "triệu VND": "triệu đồng",
+    "tỷ VND": "tỷ đồng",
+}
+_VI_SEPARATORS = str.maketrans(",.", ".,")
+
+
+def format_vi_number(value: float, decimals: Optional[int] = None) -> str:
+    """Display a number with Vietnamese grouping and decimal marks."""
+    if not math.isfinite(value):
+        return "Không có số liệu"
+    if decimals is None:
+        number = format(Decimal(str(value)).normalize(), ",f")
+    else:
+        number = format(value, f",.{decimals}f")
+    return number.translate(_VI_SEPARATORS)
+
+
+def _format_display_metric(
+    value: Optional[float], unit: Optional[str], operation: str = "identity", *, compact: bool = False
+) -> str:
+    if value is None or not math.isfinite(value):
+        return "Không có số liệu"
+    if operation in {"yoy_growth", "percentage_change"} or unit in {"ratio", "percentage"}:
+        if compact:
+            sign = "+" if value > 0 and (operation in {"yoy_growth", "percentage_change"} or unit == "percentage") else ""
+            return f"{sign}{format_vi_number(value * 100, 2)}%"
+        return f"{format_vi_number(value)} (tỷ số)"
+    if unit in _MONEY_UNITS_VI:
+        if compact:
+            for scale, label in ((1e9, "tỷ đồng"), (1e6, "triệu đồng")):
+                if abs(value) >= scale:
+                    return f"{format_vi_number(value / scale, 2)} {label}"
+        return f"{format_vi_number(value)} đồng"
+    if unit == "VND/share":
+        return f"{format_vi_number(value)} đồng/cổ phiếu"
+    return f"{format_vi_number(value)} {unit}".rstrip() if unit else format_vi_number(value)
+
+
 class EvidenceDTO(BaseModel):
     """Presentation model for an evidence fact used in a calculation."""
 
@@ -97,6 +139,22 @@ class EvidenceDTO(BaseModel):
     statement_type: Optional[str] = None
     unit_scale: float = 1.0
     unit_status: str = "unknown"
+
+    @property
+    def source_value_display(self) -> str:
+        """Display the amount with the unit stored for the source row."""
+        unit = _MONEY_UNITS_VI.get(self.unit, self.unit)
+        if self.unit == "VND/share":
+            unit = "đồng/cổ phiếu"
+        elif self.unit_status == "unknown":
+            unit = "chưa rõ đơn vị"
+        return f"{format_vi_number(self.value)} {unit or 'chưa rõ đơn vị'}"
+
+    @property
+    def normalized_value_display(self) -> str:
+        if self.unit_status == "unknown" or self.unit not in _MONEY_UNITS_VI:
+            return self.source_value_display
+        return _format_display_metric(self.value * self.unit_scale, self.unit)
 
     @property
     def comparative_label(self) -> str:
@@ -177,7 +235,7 @@ class TraceStepDTO(BaseModel):
     output_value: float
     formatted_output: Optional[str] = None
     unit: str
-    unit_scale: float = 1.0
+    unit_scale: float = Field(1.0, description="Source scale already applied to the output value")
     description: Optional[str] = None
 
 
@@ -250,6 +308,40 @@ class FinRAGResponse(BaseModel):
     planner: Optional[PlannerTraceDTO] = None
     latency_ms: float = 0.0
     is_trusted: bool = False
+
+    def for_display(self) -> "FinRAGResponse":
+        """Localize UI text while preserving the numeric response and provenance."""
+        calculation = self.calculation
+        if calculation is not None:
+            calculation = calculation.model_copy(update={
+                "formatted_value": _format_display_metric(
+                    calculation.value, calculation.unit, calculation.operation, compact=True
+                ),
+                "raw_value_display": _format_display_metric(
+                    calculation.value, calculation.unit, calculation.operation
+                ),
+            })
+
+        trace = self.trace
+        if trace is not None:
+            steps = []
+            for step in trace.steps:
+                operation = (
+                    calculation.operation
+                    if calculation and step.step_id == trace.final_step_id
+                    else step.operation
+                )
+                output = _format_display_metric(step.output_value, step.unit, operation, compact=True)
+                if step.unit_scale != 1.0 and step.unit in _MONEY_UNITS_VI:
+                    output = f"{_format_display_metric(step.output_value, step.unit)} (đã quy đổi)"
+                steps.append(step.model_copy(update={"formatted_output": output}))
+            trace = trace.model_copy(update={"steps": steps})
+
+        evidence = [
+            fact.model_copy(update={"formatted_value": fact.normalized_value_display})
+            for fact in self.evidence
+        ]
+        return self.model_copy(update={"calculation": calculation, "evidence": evidence, "trace": trace})
 
     @property
     def has_warnings(self) -> bool:
