@@ -70,7 +70,7 @@ For each item: what was wrong (with the reproducing input), what changed, files 
 | K52(b) | Với ZQR, dòng 429 nằm trong 400 nhưng lời giải thích từng liệt kê cả `300 + 400 + 429`. Kết quả giờ in công thức thực sự dùng. Mẫu cũ ZQU và mẫu chuyển tiếp ZQK, FIT 2015 có mục lợi ích cổ đông nằm ngoài 400 nên lần lượt dùng 439 hoặc 429 khi có bằng chứng. Nếu báo cáo in công thức có một dòng bổ sung nhưng thiếu giá trị tham chiếu, phép cộng đó báo `NOT_RUN`. Test có đủ ba công thức và ca thiếu dòng tham chiếu. |
 | K52(d) | Thêm tám đẳng thức kiểm tra 13 dòng theo bảng bên dưới. Test tổng 230 có số khấu hao âm, sai lệch đúng một đơn vị làm tròn, sai lệch vượt ngưỡng, thiếu dòng, lệch cột hoặc kỳ, và mẫu Thông tư 133. Hai test ứng dụng qua Parquet và OCR thật xác nhận mã 230 của DLG 2015 và mã 250 của DNH 2016. |
 | K52(e) | “Số thuế phải nộp Nhà nước … trong năm 2024” từng trả số dư mã 313. Bộ lập chương trình giờ từ chối cách hỏi trong năm và trong năm tài chính. Vẫn trả mã 313 khi người hỏi nêu rõ cuối năm, 31/12 hoặc số dư cuối năm với một kỳ xác định. Hai ca đỏ ban đầu và ca đối chứng báo lỗi từ review đã qua. |
-| K52(c) | Áp dụng quyết định ngày 2026-11-18. Khi 270 và tổng nguồn vốn tính từ các dòng độc lập cùng khớp trong một đơn vị làm tròn, mã 440 lệch quá ngưỡng đó ở cả hai phép đối chiếu sẽ bị `REJECTED`. GAS 2018 hợp nhất, trang 8, lệch 10.000.000 VND và cho hai `FAIL`. Ca thiếu cả hai tham chiếu vẫn `WARNING`. Test mới cho ZQM thất bại trước sửa và đạt sau sửa. Hai test cũ có kỳ vọng `WARNING` cho đúng hành vi chủ dự án đã thay đổi, nên vẫn thất bại trong bộ đầy đủ. |
+| K52(c) | Áp dụng quyết định ngày 2026-11-18. Khi 270 và tổng nguồn vốn tính từ các dòng độc lập cùng khớp trong một đơn vị làm tròn, mã 440 lệch quá ngưỡng đó ở cả hai phép đối chiếu sẽ bị `REJECTED`. GAS 2018 hợp nhất, trang 8, lệch 10.000.000 VND và cho hai `FAIL`. Ca thiếu cả hai tham chiếu vẫn `WARNING`. Test mới cho ZQM thất bại trước sửa và đạt sau sửa. Commit `60db9fe` bỏ test ZQM đòi `WARNING` và cập nhật test GAS 2018 theo quyết định `REJECTED`. |
 
 **Dò cụm K53 trên 766 câu phát triển.** Chạy chính các biểu thức trong resolver sau chuẩn hóa NFC, chữ thường và khoảng trắng. Mọi kết quả khớp nằm ở hai ID.
 
@@ -105,11 +105,13 @@ Các lệnh dưới đây đều chạy bằng Python 3.11.9 đã chỉ định,
 
 | Lệnh | Trước sửa | Sau sửa |
 | --- | --- | --- |
-| `python -m pytest -rs -q` | 1.246 đạt, 0 lỗi, 1 bỏ qua. 176,74 giây. | 1.291 đạt, 2 lỗi, 1 bỏ qua. 204,55 giây. |
+| `python -m pytest -rs -q` | 1.246 đạt, 0 lỗi, 1 bỏ qua. 176,74 giây. | 1.292 đạt, 0 lỗi, 1 bỏ qua (điều phối viên chạy lại trên `60db9fe`). |
 | `python scripts/run_question_coverage.py` | 140/766 trả lời. 101 `SUCCESS`, 39 `WARNING`, 625 `ERROR`, 1 `REJECTED`. 144,10 giây, trung bình 188,1 ms/câu. | 140/766 trả lời. 98 `SUCCESS`, 42 `WARNING`, 625 `ERROR`, 1 `REJECTED`. 177,31 giây, trung bình 231,5 ms/câu. |
 | `python scripts/evaluate_silver.py` | 147/148, `verified_wrong = 0`, `SV1_0617 = WRONG_REFUSAL`. | 147/148, `verified_wrong = 0`, mọi trạng thái và điểm theo ca giống bản trước. |
 
-Cả hai lần pytest bỏ qua [test symlink Windows](../../tests/test_codex_workspace.py#L109) vì môi trường không hỗ trợ tạo symlink. Cả hai lần cũng hiện cảnh báo pytest về fixture có phạm vi lớp trong `TestK42RealData`. Hai test lỗi sau sửa là `TestTotalResourcesIdentity::test_small_gap_above_rounding_is_a_warning_not_a_pass` và `TestRealDataIdentities::test_one_digit_misread_of_line_440_is_a_warning`. Cả hai vẫn đòi `WARNING` cho ZQM 2024 và GAS 2018, trong khi yêu cầu đã duyệt là `REJECTED`. Giữ nguyên kỳ vọng cũ theo ràng buộc của task. Mục 14 còn thiếu điều kiện toàn bộ suite đạt, và việc đồng bộ hai kỳ vọng cũ cần điều phối viên hoặc chủ dự án cho phép.
+Cả hai lần pytest bỏ qua [test symlink Windows](../../tests/test_codex_workspace.py#L109) vì môi trường không hỗ trợ tạo symlink. Lượt ban đầu có cảnh báo pytest về fixture có phạm vi lớp trong `TestK42RealData`. Commit `60db9fe` bỏ `test_small_gap_above_rounding_is_a_warning_not_a_pass` vì ca ZQM đã có test mới theo chính sách K52(c), đồng thời đổi `test_one_digit_misread_of_line_440_is_a_warning` thành `test_one_digit_misread_of_line_440_is_rejected` cho GAS 2018.
+
+Ngày 2026-11-18 cập nhật số liệu pytest và mô tả thay đổi test theo lượt chạy lại của điều phối viên trên `60db9fe`, sau khi đồng bộ test với quyết định K52(c) của chủ dự án.
 
 `SUCCESS + WARNING` là số có câu trả lời, đạt 140/766 (18,3%, Wilson 95% từ 15,7% đến 21,2%) ở cả hai lần. Đây là độ phủ. Silver v2 là bộ hồi quy do dự án dùng với nhãn điền trước bởi LLM và chưa qua xác minh của con người. Wilson 95% của 147/148 là 96,27% đến 99,88%. Chia theo hành vi nhãn, 51/51 ca yêu cầu tính được chấm đúng, 96/97 ca kỳ vọng từ chối được chấm đúng. Chênh lệch thời gian là số đo từ hai lượt chạy đơn lẻ.
 
@@ -128,7 +130,7 @@ Ba câu trên vẫn trả lời bằng cùng chỉ tiêu. Không có câu chuy�
 #### File, giới hạn và bàn giao
 
 - Mã xử lý thay đổi trong `src/application/service.py`, `src/financial/resolution.py` và `src/financial/program/{grounding,planner,verifier}.py`.
-- Test được thêm vào `tests/test_catalog_p4_3.py`, `tests/test_llm_planner.py`, `tests/test_program_compare.py` và `tests/test_resolution.py`. Kỳ vọng của test sẵn có vẫn nguyên. `data/manifests/question_coverage.csv` chứa kết quả đo sau sửa. Manifest Silver giống bản trước.
+- Test được thêm vào `tests/test_catalog_p4_3.py`, `tests/test_llm_planner.py`, `tests/test_program_compare.py` và `tests/test_resolution.py`. Hai test K52(c) cũ được xử lý trong `60db9fe` theo quyết định của chủ dự án. `data/manifests/question_coverage.csv` chứa kết quả đo sau sửa. Manifest Silver giống bản trước.
 - Hai trợ lý Codex chỉ đọc. Một người rà các đường đi K51 và K52(e) rồi review K53/K49/K51/K52(e). Một người đối chiếu đẳng thức trên dòng OCR và Parquet rồi review K52(b,d). Review khác hãng theo Mục 10 quy tắc 13 còn chờ trước khi đề nghị gộp.
 - Các mục chờ chủ dự án gồm K50, K39, K10, K37, sửa nhãn hoặc bộ chấm, tập niêm phong và P5. K52(f) giữ chính sách K48 theo quyết định ngày 2026-11-18. Phép đo layer 3 bật chưa chạy. Các test dùng dữ liệu giả lập cho đường đi layer 3 và test hash prompt sẵn có vẫn đạt trong bộ đầy đủ.
 - Tài liệu cần đồng bộ sau review gồm `AGENTS.md` Mục 2 và các dòng K49/K51/K52/K53 ở Mục 13, `README.md` phần từ chối, xác minh, số đo và giới hạn, `PRODUCT.md` Mục 5, 7 và 9 về phạm vi và trạng thái, và `DESIGN.md` Mục 3–4 về nội dung cảnh báo xác minh. Manifest độ phủ đã cập nhật. Nhãn Silver, gold, benchmark và dữ liệu nguồn được giữ nguyên.

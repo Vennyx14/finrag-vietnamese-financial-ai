@@ -429,6 +429,54 @@ def check_status(response, prefix):
 
 class TestBalanceSubtotalIdentity:
     @pytest.mark.parametrize(
+        "scope, item, missing_child, expected",
+        [
+            ("separate", "261", "269", "PASS"),
+            ("separate", "262", "269", "PASS"),
+            ("separate", "261", "262", "NOT_RUN"),
+            ("consolidated", "261", "269", "NOT_RUN"),
+            ("consolidated", "269", None, "PASS"),
+            ("separate", "269", None, "NOT_RUN"),
+        ],
+    )
+    def test_other_long_term_assets_uses_the_report_form(self, tmp_path, monkeypatch, scope, item, missing_child, expected):
+        subtotal = 100 if scope == "separate" else 120
+        entries = [
+            ("260", "Tài sản dài hạn khác", subtotal),
+            ("261", "Chi phí trả trước dài hạn", 75),
+            ("262", "Tài sản thuế thu nhập hoãn lại", 15),
+            ("263", "Thiết bị, vật tư, phụ tùng thay thế dài hạn", 0),
+            ("268", "Tài sản dài hạn khác", 10),
+            ("269", "Lợi thế thương mại", 20),
+        ]
+        rows = [
+            _row("ZQI", index, code, label, value, scope=scope)
+            for index, (code, label, value) in enumerate(entries)
+            if code != missing_child
+        ]
+        doc = rows[0]["document_id"]
+        report_dir = Path("data/external/ViFinQA/financial_statements")
+        relative = report_dir / "ZQI" / "2024" / doc / f"{doc}_extracted.txt"
+        source = tmp_path / relative
+        source.parent.mkdir(parents=True)
+        form = "B01-DN" if scope == "separate" else "B01-DN/HN"
+        source.write_text(f"===== PAGE 9 =====\nMẫu số {form}, 200/2014/TT-BTC\n<table></table>", encoding="utf-8")
+        for row in rows:
+            row["source_path"] = relative.as_posix()
+        monkeypatch.setattr(program_verifier, "_REPORT_ROOT", tmp_path / report_dir)
+        parquet = tmp_path / "facts.parquet"
+        pd.DataFrame(rows).to_parquet(parquet, index=False)
+
+        label = next(label for code, label, _ in entries if code == item)
+        scope_word = "riêng" if scope == "separate" else "hợp nhất"
+        response = FinRAGApplication(parquet_path=parquet).ask(f"{label} của ZQI {scope_word} cuối năm 2024")
+        assert check_status(response, "program_balance_identity_260") == {"program_balance_identity_260_#0": expected}
+        if missing_child == "262" or (scope == "consolidated" and missing_child == "269"):
+            assert response.status == ResponseStatus.WARNING
+        if expected == "PASS":
+            assert response.status == ResponseStatus.SUCCESS
+
+    @pytest.mark.parametrize(
         "case, expected",
         [
             ("balanced", "PASS"),

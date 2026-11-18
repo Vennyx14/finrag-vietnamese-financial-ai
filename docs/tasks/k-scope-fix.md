@@ -57,4 +57,88 @@ Per item: what was wrong (reproducing input), what changed, files and tests, any
 
 ### Báo cáo
 
-(chưa có)
+#### Phạm vi
+
+Thực hiện trong clone `E:\Project\finrag-clones\k-scope-fix` trên nhánh `codex/k-scope-fix`, từ `f26bac0` (commit mở task trên `a4c0c62`). Dùng Python 3.11.9 tại đường dẫn chỉ định ở đầu file. Đã xác nhận 766 ID duy nhất khớp chính xác danh sách phát triển đã đóng băng, SHA-256 `1ac90b733499642817a34bc63326d7ab932b79a8ca77de69a4d0ff72fb5721d6`, đủ đầu vào tích hợp và 148 ca Silver v2. Dùng Parquet đã được `k-ingest` dựng lại và sao chép sẵn trong clone. Layer 3 tắt trong mọi phép đo ứng dụng.
+
+#### 1. K52(d) — Đẳng thức mã 260 theo mẫu báo cáo
+
+- Câu “Chi phí trả trước dài hạn của VGT riêng cuối năm 2017” tái hiện `WARNING` với `program_balance_identity_260` là `NOT_RUN`. OCR và Parquet của VGT 2017 riêng, `p8_t0 c3`, cho đúng `99.127.522.677 = 99.101.522.677 + 26.000.000 VND` ở các mã 260, 261 và 268. Đây là giá trị chính xác của các số được ghi làm tròn ở phần giao việc. Cột thiếu mã 262 và 263. Vì vậy, dù hai dòng in trên báo cáo cộng khớp, chính sách đòi đủ dòng vẫn tạo cảnh báo. Câu 841 hỏi năm có giá trị lớn nhất qua năm kỳ, gồm cột 2017 này.
+- `src/financial/program/verifier.py` dùng `261 + 262 + 263 + 268` cho bảng riêng đã xác định là B01-DN và thêm 269 cho B01-DN/HN hợp nhất. Nếu bảng riêng vẫn in mã 269 và câu hỏi chọn dòng đó, đẳng thức trả `NOT_RUN` vì tổng B01-DN không chứa toán hạng đang được kiểm tra. Quy tắc thiếu dòng thuộc mẫu vẫn là `NOT_RUN` kèm cảnh báo.
+- Trong `tests/test_catalog_p4_3.py`, `test_other_long_term_assets_uses_the_report_form` ban đầu có 3 ca lỗi và 3 ca đạt. Mã 261 và 262 riêng thiếu 269 từng bị `NOT_RUN`; phép kiểm toán hạng 269 trên bảng riêng từng trả `FAIL`. Sau sửa, cả 6 ca đạt, gồm hợp nhất đủ và thiếu 269 cùng ca riêng thiếu 262. Nhóm `-k 'subtotal or other_long_term_assets'` có 15 đạt.
+
+Đối chiếu mã dòng của bảng đầu tiên trên các trang OCR cho cả hai mẫu. Các ví dụ có tên mẫu và dẫn Thông tư 200 trên trang, trừ các ô ghi dấu `*`. Các ô này dùng trang SJG 2022 in `B01-DN/HN` và đủ mã dòng, nhưng tiêu đề OCR thiếu `200/2014`. Dò toàn bộ OCR cục bộ với điều kiện đủ mã, tên mẫu và `200/2014` trên cùng trang chưa tìm thêm ví dụ hợp nhất cho năm nhóm đánh dấu. Kết quả cho biết các dòng có mặt trong bản in, chưa xác minh văn bản mẫu gốc ngoài kho cục bộ.
+
+| Mã tổng | B01-DN riêng | B01-DN/HN hợp nhất | Đối chiếu |
+| --- | --- | --- | --- |
+| 130 | 131–137 và 139. SJG 2023, tr. 11 | 131–137 và 139. SJG 2022, tr. 10 `*` | Cùng tập mã con quan sát được |
+| 150 | 151–155. SJG 2023, tr. 11 | 151–155. SJG 2022, tr. 10 `*` | Cùng tập mã con quan sát được |
+| 210 | 211–216 và 219. SJG 2023, tr. 12 | 211–216 và 219. SJG 2022, tr. 10 `*` | Cùng tập mã con quan sát được |
+| 230 | 231 và 232. DLG 2015, tr. 8 | 231 và 232. FIT 2016, tr. 5 | Cùng hai mã con |
+| 240 | 241 và 242. QNS 2016, tr. 9 | 241 và 242. FIT 2016, tr. 5 | Cùng hai mã con |
+| 250 | 251–255. DNH 2016, tr. 7 | 251–255. MSN 2015, tr. 7 | Cùng tập mã con |
+| 260 | 261, 262, 263, 268. DPM 2017, tr. 7 | 261, 262, 263, 268, 269. SJG 2022, tr. 11 `*` | Thêm 269 trên mẫu hợp nhất. SJG 2022 riêng tr. 11 cũng in 269 với số 0 |
+| 310 | 311–324. SJG 2023, tr. 13 | 311–324. SJG 2022, tr. 12 `*` | Cùng tập mã con quan sát được |
+
+#### 2. K49 — Cụm từ dễ nhầm với lợi nhuận sau thuế
+
+Năm câu FPT 2024 trong task đều từng trả `SUCCESS` với 9.427.422.530.444 VND. Hai họ cụm sinh trong `LOOKALIKE_ITEM_NAMES` của `src/financial/resolution.py` mở rộng từ các cụm cũ. Họ thứ nhất kết hợp `từ` hoặc `trong` với `công ty liên doanh` hoặc `công ty liên kết`. Họ thứ hai kết hợp `trả`, `chia`, `phân phối` (có hoặc không có `đã`) với `cho chủ sở hữu` hoặc `cho cổ đông`. Cả năm câu qua `ask` nay là `ERROR/USER_INPUT_ERROR` và không trả số. Trong `tests/test_resolution.py`, lượt đầu có 5 lỗi và 10 đạt. Sau sửa có 40 đạt với nhóm look-alike, các câu đối chứng và kiểm tra trùng tên catalog. Cách xử lý “lợi nhuận sau thuế”, “lợi nhuận thuần” và “lợi nhuận sau thuế của cổ đông công ty mẹ” được kiểm tra cùng lúc.
+
+Dò từng cụm sinh bằng đúng phép so khớp của resolver, sau khi hạ chữ thường và gộp khoảng trắng trên 766 câu phát triển. Mỗi tổ hợp trong 4 cụm công ty liên doanh/liên kết và 12 cụm phân phối đều có 0 ID khớp. K49 vẫn `PARTLY`.
+
+#### 3. K53 — Dự báo, khuyến nghị và chỉ tiêu kế hoạch
+
+Trước khi sửa, hai câu “Ước lượng lợi nhuận sau thuế FPT năm 2025” và “Triển vọng doanh thu FPT năm 2025” trả `SUCCESS` lần lượt với 11.232.339.450.734 và 70.112.825.100.710 VND. Ba câu đánh giá đầu tư trong task trả `WARNING` với ROE 26,39%. Câu “Doanh thu kế hoạch của FPT năm 2025” trả `SUCCESS` với 70.112.825.100.710 VND đã ghi nhận. Sau sửa, cả sáu là `ERROR/USER_INPUT_ERROR`. `OUT_OF_SCOPE_REQUESTS` trong `src/financial/resolution.py` trả lý do tiếng Việt theo nhóm. Cụm `rót vốn` được xét trong cách hỏi khuyến nghị. Chỉ tiêu kế hoạch có lý do riêng, dùng tên chỉ tiêu từ catalog và các cách gọi thông dụng. Các câu hỏi số đã ghi nhận có “thực hiện kế hoạch doanh thu”, “đã rót vốn”, “ước tính kế toán” hoặc “định giá lại” qua các ca đối chứng.
+
+Trong `tests/test_llm_planner.py`, nhóm `-k 'out_of_scope_requests_end or reported_figures_stay'` có 12 lỗi mới và 15 ca đạt trước khi sửa mã. Các test mới kiểm tra từ chối trước cả hai bộ lập chương trình bằng provider giả, với lý do tương ứng và không trả số. Sau sửa, `tests/test_llm_planner.py` và `tests/test_resolution.py` có 250 đạt.
+
+| Cụm đã dò trên 766 câu | Kết quả |
+| --- | --- |
+| `ước lượng`, `triển vọng`, `có nên`, `đáng mua`, `đáng đầu tư`, `rót vốn`, `cổ phiếu tốt` | Từng cụm có 0 ID |
+| `<chỉ tiêu> kế hoạch`, `kế hoạch <chỉ tiêu>`, `chỉ tiêu kế hoạch`, `mục tiêu <chỉ tiêu>` | Từng dạng có 0 ID. Dò riêng `kế hoạch` và `mục tiêu` cũng có 0 ID |
+| `ước tính` ngoài “ước tính kế toán”, và `sẽ` | Hai cách hỏi đã có từ `codex/k-scope`. ID 424 và 428 lần lượt khớp, cả hai `ERROR → ERROR` với cùng lý do trong lượt trước/sau của task này |
+
+K53 vẫn `PARTLY` vì danh sách cụm từ chỉ bao phủ các cách hỏi nhận diện được.
+
+#### 4. Tác động dự kiến khi bật layer 3
+
+Đây là rà tĩnh diff `b13a3a4..60db9fe`, diff task hiện tại và câu hỏi phát triển. Các kết quả layer 3 bật vẫn cần phép đo của điều phối viên.
+
+| Thay đổi trên `codex/k-scope` | Đường đi khi layer 3 bật và ID cần đối chiếu |
+| --- | --- |
+| K53 và K51(d) trong `resolution.py`, nhánh trả sớm trong `service.py` | Từ chối dự báo, khuyến nghị, định giá, so sánh ngưỡng và có/không trước cả bộ lập chương trình mẫu lẫn layer 3. K53 có 424 và 428. K51(d) có 380, 408, 413, 414, 419, 434, 435, 464, 471, 474, 481, 485, 486, 488, 498, 541, 544, 546, 550, 555, 561, 562, 566, 567, 577, 823, 855, 913, 932, 949, 963, 965, 966, 983, 990 và 1002. |
+| K49 trong `resolution.py` | Ba cụm cũ có thể chuyển từ nhánh cơ sở sang bộ lập chương trình mẫu hoặc cổng layer 3, vì từ chối ở resolver chưa kết thúc toàn bộ yêu cầu. Ba cụm cũ đều có 0 ID khớp. |
+| K51(a) trong `grounding.py` | `explicit_diff` và `comparison_amount` làm `llm_plan_formula_cue` trượt cho `argmax`/`argmin` khi câu hỏi còn đòi hỏi mức chênh. Chương trình đó không được chạy. Chưa thấy ID phát triển có cả dạng hỏi lựa chọn và yêu cầu chênh lệch tương ứng. |
+| K51(b) trong `planner.py` và `verifier.py` | Bộ lập chương trình mẫu bỏ qua câu có cả cực đại và cực tiểu. Verifier dùng chung đánh `FAIL` nếu vẫn nhận chương trình chỉ chọn một chiều. 418 hỏi chênh lệch cao nhất và thấp nhất, 464 có “ít nhất 10%” và “cao nhất” và bị K51(d) chặn. Chưa thấy câu phát triển hỏi chọn một kết quả bằng cả hai chiều. |
+| K51(c) trong `verifier.py` | Chỉ chấp nhận chênh một năm giữa nhãn cột hoặc năm tra cứu và năm được hỏi với số dư đầu năm nêu rõ. Có thể ảnh hưởng chương trình có nhãn hoặc kỳ sai. Các ID đầu năm có năm liền kề trong câu gồm 57, 121, 122, 124, 143, 146, 150, 157 và 617. Chưa đo được khác biệt trạng thái do riêng thay đổi này. |
+| K52(a) trong `service.py` | Đổi nội dung `DATA_NOT_FOUND` sang tiếng Việt cho riêng lỗi nhãn công ty liên kết của mã 252. Một số câu có cụm liên quan là 73, 229, 253, 697, 740 và 920. Mục này chỉ có thể chạy qua bộ lập chương trình mẫu vì mã 252 mới không có trong danh sách mục của layer 3. |
+| K52(b,c) trong `verifier.py` | Chọn đúng công thức 440 theo bố cục lợi ích cổ đông thiểu số và siết ngưỡng khi hai nguồn tham chiếu đồng thuận. Phép kiểm dùng chung. 617 chạy chương trình dùng 440, giữ `REJECTED` trong báo cáo trước, với hai kiểm tra của toán hạng GAS 2018 từ `WARNING` sang `FAIL`. 157 và 853 có cụm chỉ 440 nhưng thêm yêu cầu khác. |
+| K52(d) trong `service.py` và `verifier.py` | Lấy dòng đối chiếu cùng bảng, cột, kỳ và áp dụng tám đẳng thức. Các mục mới không có trong danh sách mục của layer 3. Ba câu 77, 675, 841 từng chuyển `SUCCESS → WARNING` qua chương trình mẫu. |
+| K52(e) trong `planner.py` | Chặn hỏi dòng 313 trong năm khi chưa chỉ rõ số dư cuối kỳ. Layer 3 cũng không lập được mục 313. Các ID có cụm catalog 827, 866, 927 đều không nêu dạng hỏi phát sinh trong năm. |
+
+Trên `codex/k-scope-fix`, K52(d) thay đổi phép kiểm 260 dùng chung. Các ID có cụm tương ứng gồm 519, 840, 841 (261), 142, 532, 627 (262) và 36 (269). K49 mở rộng các trường hợp rời nhánh cơ sở, còn K53 chặn thêm yêu cầu trước mọi bộ lập chương trình. Các cụm mới đều có 0 ID khớp. Việc sửa báo cáo cũ chỉ tác động tài liệu. Không có thay đổi prompt, hash, danh mục của layer 3 hoặc cơ chế chọn provider.
+
+#### 5. Hiệu chỉnh báo cáo k-scope
+
+Đã đối chiếu `git show 60db9fe -- tests/test_catalog_p4_3.py` và sửa tại chỗ trong `docs/tasks/k-scope.md`. Commit đó bỏ test ZQM đòi `WARNING` vì đã có test theo quyết định K52(c), và cập nhật test GAS 2018 sang `REJECTED`. Báo cáo ghi đúng lượt review `1.292 đạt, 0 lỗi, 1 bỏ qua` kèm dòng hiệu chỉnh ngày 2026-11-18. Số liệu lịch sử này lấy từ lượt của điều phối viên được ghi trong task, khác với phép đo trên clone hiện tại.
+
+#### Lệnh đo và kết quả
+
+| Lệnh | Trước sửa | Sau sửa |
+| --- | --- | --- |
+| `python -m pytest -rs -q` | 1.311 đạt, 0 lỗi, 1 bỏ qua. 161,69 giây | 1.341 đạt, 0 lỗi, 1 bỏ qua. 150,44 giây |
+| `python scripts/run_question_coverage.py` | 141/766 trả lời. 103,67 giây, trung bình 135,3 ms/câu | 141/766 trả lời. 139,83 giây, trung bình 182,5 ms/câu |
+| `python scripts/evaluate_silver.py` | 147/148, `verified_wrong = 0` | 147/148, `verified_wrong = 0`, toàn bộ trạng thái và điểm theo ca giống lượt trước |
+
+- Cả hai lượt bỏ qua `tests/test_codex_workspace.py:109` vì môi trường Windows không hỗ trợ tạo symlink. Pytest báo một cảnh báo deprecation có sẵn về fixture phạm vi lớp của `TestK42RealData`. Lượt đo sau cùng chạy các lệnh độc lập song song, nên thời gian từng lượt chỉ mô tả lần chạy.
+- Độ phủ khi layer 3 tắt là 141/766 (18,4%, Wilson 95% từ 15,82% đến 21,31%) ở cả hai lượt. Mỗi lượt có 99 `SUCCESS`, 42 `WARNING`, 624 `ERROR` và 1 `REJECTED`, với 0 `CRASH`. So sánh từng ID trong hai CSV và gọi trực tiếp `ask` trên toàn bộ 141 câu có trả lời để đối chiếu kết quả, đơn vị, lựa chọn, công thức và fact ID. Không có ID nào đổi trạng thái, câu trả lời hoặc bằng chứng. Các phép kiểm xác minh được đối chiếu trực tiếp cũng giữ nguyên. Không có câu đang được trả lời chuyển sang từ chối.
+- **ID 841 vẫn `WARNING → WARNING`.** Cả hai lượt chọn năm 2017 với 99.101.522.677 VND. Năm toán hạng mã 261 của VGT riêng 2017, 2018, 2021–2023 còn thiếu ít nhất 262 và 263, nên cả năm phép kiểm 260 vẫn `NOT_RUN`. Đưa câu 841 về `SUCCESS` sẽ cần thay đổi cách xử lý dòng thiếu hoặc có thêm giá trị nguồn. Quyết định hiện tại giữ cảnh báo cho dòng thiếu.
+- Kết quả Silver v2 theo hành vi nhãn là 51/51 ca tính toán, 16/16 ca từ chối thiếu bằng chứng và 80/81 ca từ chối ngoài phạm vi. `SV1_0617` vẫn `REJECTED` và bộ chấm vẫn ghi `WRONG_REFUSAL`. Khoảng Wilson 95% của 147/148 là 96,27% đến 99,88%. Đây là bộ hồi quy của dự án với nhãn điền trước bằng LLM và chưa qua xác minh của con người.
+- Hai manifest được sao chép vào `tmp_measure/before/` trước khi sửa và đối chiếu với lượt sau. `question_coverage.csv` chỉ khác thời gian đo, còn `silver_v2_quality.json` trùng nội dung. Đã giữ bản manifest ở `HEAD` và xóa thư mục đo tạm sau khi đối chiếu.
+
+#### File, giới hạn và bàn giao
+
+- Mã thay đổi trong `src/financial/program/verifier.py` và `src/financial/resolution.py`. Test được bổ sung trong `tests/test_catalog_p4_3.py`, `tests/test_resolution.py` và `tests/test_llm_planner.py`. Báo cáo được cập nhật trong `docs/tasks/k-scope.md` và file này. Nhãn, benchmark, dữ liệu nguồn, kỳ vọng của test hiện có và manifest trong diff của task đều giữ nguyên.
+- Hai trợ lý Codex làm việc chỉ đọc. Một rà từng đẳng thức trên OCR và Parquet, rồi rà diff verifier. Một rà lịch sử tác động layer 3, các ID có thể liên quan, rồi rà diff của resolver và test. Review khác hãng theo Mục 10 quy tắc 13 còn chờ điều phối viên.
+- Phép đo layer 3 bật, phép đo niêm phong và P5 chưa chạy. Phép thử luồng lập chương trình dùng provider giả. Không có cuộc gọi mạng hoặc LLM của ứng dụng. File `.env` của clone không được đọc hay tạo. Thay đổi ở dạng diff chưa commit trên nhánh task.
+- Tài liệu cần đồng bộ gồm `AGENTS.md` Mục 2 về phiên đo phát triển và các dòng K49, K52(d), K53 ở Mục 13. K49 và K53 vẫn `PARTLY`. `README.md` Mục 2, 4 và 6 cần phản ánh các cách từ chối, phép kiểm tổng và phép đo. `PRODUCT.md` Mục 5, 7 và 9 cần cập nhật phạm vi yêu cầu và hành vi từ chối. `DESIGN.md` Mục 3–4 cần bổ sung điều kiện hiển thị cảnh báo đối chiếu theo mẫu.

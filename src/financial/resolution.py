@@ -29,19 +29,36 @@ MULTI_ENTITY_INDICATORS = [
     "các doanh nghiệp",
 ]
 
+_CATALOG_PHRASES = phrase_table()
+_PLAN_TARGET_METRIC = "(?:" + "|".join(
+    [re.escape(phrase) for phrase, _ in _CATALOG_PHRASES]
+    + ["doanh thu", "lợi nhuận thuần", "lợi nhuận", "roa", "roe"]
+) + ")"
+
 # These intents remain unsupported even when a reported metric appears in the question.
 OUT_OF_SCOPE_REQUESTS = (
     (
-        re.compile(r"\b(?:dự báo|dự đoán|dự phóng|dự kiến|ước tính(?! kế toán\b)|sẽ)\b"),
+        re.compile(r"\b(?:dự báo|dự đoán|dự phóng|dự kiến|ước (?:tính|lượng)(?! kế toán\b)|triển vọng|sẽ)\b"),
         "Dự báo và ước tính kết quả tài chính nằm ngoài phạm vi hỗ trợ.",
     ),
     (
-        re.compile(r"\b(?:nên (?:tiếp tục )?(?:mua|bán|nắm giữ|giữ|đầu tư)|khuyến nghị|tư vấn đầu tư)\b"),
+        re.compile(
+            r"\b(?:nên (?:tiếp tục )?(?:mua|bán|nắm giữ|giữ|đầu tư|rót vốn)|có nên|"
+            r"đáng (?:mua|đầu tư)|cổ phiếu tốt|khuyến nghị|tư vấn đầu tư)\b"
+            r"|\brót vốn\b.*\bkhông[?!. ]*$"
+        ),
         "Khuyến nghị đầu tư hoặc mua, bán, nắm giữ cổ phiếu nằm ngoài phạm vi hỗ trợ.",
     ),
     (
         re.compile(r"\b(?:định giá(?! lại\b)|giá (?:hợp lý|mục tiêu)(?: của)? cổ phiếu)\b"),
         "Định giá cổ phiếu nằm ngoài phạm vi hỗ trợ.",
+    ),
+    (
+        re.compile(
+            rf"\b{_PLAN_TARGET_METRIC} kế hoạch\b"
+            rf"|(?<!thực hiện )\b(?:chỉ tiêu kế hoạch|(?:kế hoạch|mục tiêu) {_PLAN_TARGET_METRIC})\b"
+        ),
+        "FinRAG chỉ hỗ trợ số liệu đã báo cáo. Chỉ tiêu kế hoạch và mục tiêu nằm ngoài phạm vi hỗ trợ.",
     ),
 )
 
@@ -108,13 +125,20 @@ DERIVED_QUESTION_PATTERN = re.compile(
 # "dự thu cổ tức, lợi nhuận được chia") never answers with the base metric. The program
 # catalog's phrases are matched longest first, so a base phrase that is part of a longer
 # item name does not hide it; names outside the catalog are listed here.
-_CATALOG_PHRASES = phrase_table()
 _OTHER_ITEM_NAMES = frozenset(item.name for item in LINE_ITEMS) | frozenset(COMPOSITE_ITEMS)
 LOOKALIKE_ITEM_NAMES = (
     "lợi nhuận được chia",       # dividends and profit shares received or receivable
-    "lợi nhuận đã trả cho chủ sở hữu",
-    "lợi nhuận chia cho cổ đông",
-    "lợi nhuận từ công ty liên kết",
+    *(
+        f"lợi nhuận {relation} công ty {company_type}"
+        for relation in ("từ", "trong")
+        for company_type in ("liên doanh", "liên kết")
+    ),
+    *(
+        f"lợi nhuận {prefix}{verb} cho {recipient}"
+        for prefix in ("", "đã ")
+        for verb in ("trả", "chia", "phân phối")
+        for recipient in ("chủ sở hữu", "cổ đông")
+    ),
     "lợi nhuận chưa thực hiện",  # unrealised profit
     "doanh thu nhận trước",      # revenue received in advance
     "thuộc vốn chủ sở hữu",      # "Quỹ khác thuộc vốn chủ sở hữu"

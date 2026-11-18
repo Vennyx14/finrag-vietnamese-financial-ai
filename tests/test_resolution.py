@@ -212,6 +212,9 @@ class TestLookalikeItemNamesRefuse:
             ("Doanh thu thuần về bán hàng và cung cấp dịch vụ của FPT năm 2024", "net_revenue"),
             ("Lợi nhuận sau thuế thu nhập doanh nghiệp của FPT năm 2024", "net_income"),
             ("Lợi nhuận thuần sau thuế của DBC năm 2021", "net_income"),
+            ("Lợi nhuận sau thuế của FPT năm 2024", "net_income"),
+            ("Lợi nhuận thuần của FPT năm 2024", "net_income"),
+            ("Lợi nhuận sau thuế của cổ đông công ty mẹ FPT năm 2024", "net_income"),
             ("Tổng cộng tài sản của GEX cuối năm 2021", "total_assets"),
             ("Tổng cộng vốn chủ sở hữu của SSI cuối năm 2016", "equity"),
             ("Tỷ suất sinh lời trên vốn chủ sở hữu của DCM năm 2017", "roe"),
@@ -280,6 +283,23 @@ def app():
 
 class TestApplicationResolutionIntegration:
     """Tests that FinRAGApplication integrates ResolutionResult and populates resolution DTO."""
+
+    @pytest.mark.requires_full_data
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Lợi nhuận từ công ty liên doanh, liên kết của FPT năm 2024 là bao nhiêu?",
+            "Lợi nhuận trong công ty liên kết của FPT năm 2024",
+            "Lợi nhuận trả cho chủ sở hữu của FPT năm 2024",
+            "Lợi nhuận đã chia cho cổ đông của FPT năm 2024",
+            "Lợi nhuận phân phối cho cổ đông của FPT năm 2024",
+        ],
+    )
+    def test_app_refuses_profit_lookalikes(self, app, question):
+        response = app.ask(question)
+        assert response.status == ResponseStatus.ERROR
+        assert response.error_category == ErrorCategory.USER_INPUT_ERROR
+        assert response.calculation is None and not response.evidence
 
     @pytest.mark.requires_full_data
     def test_app_ask_answers_profit_before_tax_with_line_50_query_155(self, app):

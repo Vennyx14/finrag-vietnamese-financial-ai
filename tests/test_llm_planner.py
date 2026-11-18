@@ -93,6 +93,18 @@ class TestLayerOrder:
             ("Nên nắm giữ cổ phiếu ZQX dựa vào doanh thu năm 2024 không?", "Khuyến nghị đầu tư"),
             ("Có nên tiếp tục nắm giữ cổ phiếu ZQX dựa vào ROE năm 2024 không?", "Khuyến nghị đầu tư"),
             ("Định giá cổ phiếu ZQX dựa vào nợ phải trả năm 2024", "Định giá"),
+            ("Ước lượng lợi nhuận sau thuế ZQX năm 2024", "Dự báo"),
+            ("Triển vọng doanh thu ZQX năm 2024?", "Dự báo"),
+            ("Có nên rót vốn vào ZQX dựa vào ROE năm 2024 không?", "Khuyến nghị đầu tư"),
+            ("Rót vốn vào ZQX dựa vào ROE năm 2024 có hợp lý không?", "Khuyến nghị đầu tư"),
+            ("Có nên xem ROE của ZQX năm 2024?", "Khuyến nghị đầu tư"),
+            ("ZQX có đáng đầu tư không dựa trên ROE năm 2024?", "Khuyến nghị đầu tư"),
+            ("ZQX có đáng mua không dựa trên ROE năm 2024?", "Khuyến nghị đầu tư"),
+            ("ZQX có phải là cổ phiếu tốt để mua dựa trên ROE 2024?", "Khuyến nghị đầu tư"),
+            ("Doanh thu kế hoạch của ZQX năm 2024 là bao nhiêu?", "Chỉ tiêu kế hoạch"),
+            ("Kế hoạch doanh thu thuần ZQX năm 2024 là bao nhiêu?", "Chỉ tiêu kế hoạch"),
+            ("Chỉ tiêu kế hoạch của doanh thu thuần ZQX năm 2024 là bao nhiêu?", "Chỉ tiêu kế hoạch"),
+            ("Mục tiêu ROE của ZQX năm 2024 là bao nhiêu?", "Chỉ tiêu kế hoạch"),
         ],
     )
     def test_out_of_scope_requests_end_before_the_planners(self, facts_path, question, reason):
@@ -110,6 +122,10 @@ class TestLayerOrder:
         [
             "Doanh thu thuần ZQX đã ghi nhận năm 2024 là bao nhiêu?",
             "Doanh thu thuần ZQX năm 2024 theo báo cáo thực hiện kế hoạch là bao nhiêu?",
+            "Doanh thu thuần ZQX năm 2024 theo báo cáo thực hiện kế hoạch doanh thu là bao nhiêu?",
+            "Doanh thu thuần ZQX năm 2024 sau khi đã rót vốn là bao nhiêu?",
+            "Doanh thu thuần ZQX đã ghi nhận năm 2024 (ước tính kế toán) là bao nhiêu?",
+            "Doanh thu thuần ZQX đã ghi nhận năm 2024 sau khi định giá lại là bao nhiêu?",
         ],
     )
     def test_reported_figures_stay_in_scope(self, facts_path, question):

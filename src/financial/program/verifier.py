@@ -408,9 +408,12 @@ def _check_balance_subtotal(
     identity = BALANCE_SUBTOTAL_IDENTITIES.get(fact.line_code)
     if identity is None:
         return
+    if identity[0] == "260" and fact.statement_scope == "separate":
+        # Goodwill is a child of 260 only on the consolidated form.
+        identity = tuple(code for code in identity if code != "269")
     parent, *children = identity
     check_name = f"program_balance_identity_{parent}_{step.step_id}"
-    if not _is_circular_200_table(fact):
+    if fact.line_code not in identity or not _is_circular_200_table(fact):
         checks.append(VerificationCheck(
             check_name=check_name, status=CheckStatus.NOT_RUN, severity=CheckSeverity.INFO,
             message=f"Chưa xác định được bảng của Mã số {fact.line_code} theo mẫu Thông tư 200.",
