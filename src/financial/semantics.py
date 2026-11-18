@@ -4,6 +4,7 @@ Preserves provenance and strict separation between declared source metadata and 
 """
 
 import re
+import unicodedata
 from typing import Optional, Tuple
 
 OPENING_DATE_REGEX = re.compile(r"\b0?1[/.-]0?1\b", re.IGNORECASE)
@@ -45,6 +46,59 @@ BALANCE_SHEET_CODES = {
 INCOME_STATEMENT_CODES = {
     "01", "02", "10", "11", "20", "21", "22", "23", "25", "26", "30", "31", "32", "40", "50", "51", "52", "70", "71",
 }
+
+CASH_FLOW_ANCHOR_CODES = {"20", "30", "40", "50", "60", "70"}
+CASH_FLOW_LABEL_REGEX = re.compile(
+    r"^(?:(?:\d+[a-z]?|[ivx]+)\s+)?(?:lu\s*u\s*chuyen\s*tien|tien\s*thuan\s*tu|lctt|"
+    r"tien\s*(?:va\s*)?(?:cac\s*khoan\s*)?tuong\s*duong\s*tien\s*(?:dau|cuoi)\s*(?:ky|nam)|"
+    r"cash\s*flows?|net\s*cash|cash\s*and\s*cash\s*equivalents)\b"
+)
+_DISTINCT_INCOME_LABELS = {
+    "10": r"doanh thu thuan|net revenue",
+    "11": r"gia von hang ban|cost of (?:goods sold|sales)",
+    "20": r"loi nhuan gop|gross profit",
+    "21": r"doanh thu (?:hoat dong )?tai chinh|finance income",
+    "22": r"chi phi tai chinh|finance costs?",
+    "30": r"(?:loi nhuan|lo) thuan tu hoat dong kinh doanh|operating (?:profit|loss)",
+    "40": r"loi nhuan khac|other profit",
+    "50": r"loi nhuan (?:ke toan )?truoc thue|profit before tax",
+    "60": r"loi nhuan sau thue|profit after tax",
+}
+STATEMENT_HEADINGS = (
+    ("cash_flow", re.compile(r"^(?:bao cao luu chuyen tien te|cash flow statement|statements? of cash flows?|(?:mau (?:so )?)?b\s*03\s*dn)\b")),
+    ("income_statement", re.compile(r"^(?:bao cao ket qua (?:hoat dong )?kinh doanh|income statement|(?:mau (?:so )?)?b\s*02\s*dn)\b")),
+    ("balance_sheet", re.compile(r"^(?:bang can doi ke toan|balance sheet|(?:mau (?:so )?)?b\s*01\s*dn)\b")),
+    ("notes", re.compile(r"^(?:thuyet minh bao cao tai chinh|notes to (?:the )?|(?:mau (?:so )?)?b\s*09\s*dn)\b")),
+)
+
+
+def _statement_text(text: str) -> str:
+    """Fold diacritics and OCR punctuation for matching only."""
+    folded = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
+    return re.sub(r"[^a-z0-9]+", " ", "".join(c for c in folded if not unicodedata.combining(c))).strip()
+
+
+def statement_type_from_heading(prose: str) -> Optional[str]:
+    """Read the nearest statement heading or form identifier before a table."""
+    for line in reversed(prose.splitlines()):
+        text = _statement_text(line)
+        for statement, pattern in STATEMENT_HEADINGS:
+            if pattern.match(text):
+                return statement
+    return None
+
+
+def statement_type_from_label(line_code: str, label: str) -> Optional[str]:
+    """Identify rows with wording that distinguishes cash flow from income."""
+    if not re.fullmatch(r"\d{2}[a-z]?", line_code, re.IGNORECASE):
+        return None
+    text = _statement_text(label)
+    if CASH_FLOW_LABEL_REGEX.match(text):
+        return "cash_flow"
+    income_label = _DISTINCT_INCOME_LABELS.get(line_code)
+    if (income_label and re.search(income_label, text)) or (line_code in {"70", "71"} and is_per_share_label(label)):
+        return "income_statement"
+    return None
 
 
 def parse_unit_scale(unit_str: Optional[str]) -> Tuple[float, str, Optional[str]]:
@@ -111,6 +165,7 @@ def infer_statement_type(
     line_code: Optional[str],
     original_label: Optional[str] = None,
     period_label: Optional[str] = None,
+    table_statement_type: Optional[str] = None,
 ) -> Optional[str]:
     """Infer the financial statement type from line code and label semantics.
 
@@ -119,6 +174,12 @@ def infer_statement_type(
     """
     code_clean = str(line_code).strip() if line_code else ""
     lbl_clean = str(original_label).strip().lower() if original_label else ""
+
+    row_statement = statement_type_from_label(code_clean, lbl_clean)
+    if row_statement:
+        return row_statement
+    if table_statement_type == "cash_flow" and re.fullmatch(r"\d{2}[a-z]?", code_clean, re.IGNORECASE):
+        return "cash_flow"
 
     # Special handling for overloaded Line Code 60 (K5)
     if code_clean == "60":

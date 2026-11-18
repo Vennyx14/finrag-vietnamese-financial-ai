@@ -8,7 +8,15 @@ import re
 from typing import List, Optional
 
 from src.financial.schema import DocumentRecord, FinancialFact, TableRecord
-from src.financial.semantics import is_per_share_label, parse_unit_scale
+from src.financial.semantics import (
+    CASH_FLOW_ANCHOR_CODES,
+    infer_statement_type,
+    is_per_share_label,
+    parse_unit_scale,
+    statement_type_from_heading,
+    statement_type_from_label,
+)
+from src.ingestion.loader import TABLE_BLOCK_REGEX
 from src.ingestion.table_parser import (
     LINE_CODE_PATTERN,
     inspect_table_structure,
@@ -49,6 +57,15 @@ PRIOR_PERIOD_REGEX = re.compile(
     r"\b(năm\s*trước|số\s*đầu\s*năm|đầu\s*kỳ|trước)\b", re.IGNORECASE
 )
 LABEL_DONG_REGEX = re.compile(r"\(\s*(?:vn[dđ]|đồng)", re.IGNORECASE)
+_GROUPED_AMOUNT = r"[0-9]{1,3}(?:\.[0-9]{3})+"
+_GROUPED_TOKEN = rf"(?:{_GROUPED_AMOUNT}|\({_GROUPED_AMOUNT}\))"
+GLUED_AMOUNT_REGEX = re.compile(rf"[-–—]?{_GROUPED_TOKEN}(?:\s*{_GROUPED_TOKEN})+[-–—]?")
+MIXED_GROUPING_REGEX = re.compile(r"[0-9]{1,3}(?:\.[0-9]{3}){2,},[0-9]{3}")
+BEFORE_PRESENTATION_REGEX = re.compile(r"\bđã\s*(?:được\s*)?trình\s*bày\b(?!\s*lại)", re.IGNORECASE)
+RESTATED_PRESENTATION_REGEX = re.compile(r"\b(?:trình\s*bày|điều\s*chỉnh)\s*lại\b", re.IGNORECASE)
+RESTATEMENT_DELTA_REGEX = re.compile(
+    r"(?:thay\s*đổi|chênh\s*lệch)(?:\s+(?:vn[dđ]|đồng))?", re.IGNORECASE
+)
 
 
 def _scaled_unit(text: str) -> Optional[str]:
@@ -195,12 +212,63 @@ def _note_cell_offset(row: List[str], first_value_col: int, header_width: int) -
     return 1 if not cell and len(row) > header_width else 0
 
 
-def _quality_flag(
-    header_idx: int, index_cols: List[int], period_label: Optional[str], is_prior_period: bool
+def _restatement_note_columns(headers: List[str], subheader: List[str]) -> set[int]:
+    """Identify restatement-note columns using their companion headers."""
+    restated = {i for i, header in enumerate(headers) if RESTATED_PRESENTATION_REGEX.search(header)}
+    delta = {i for i, header in enumerate(headers) if RESTATEMENT_DELTA_REGEX.fullmatch(header)}
+    original = {
+        i for i, header in enumerate(headers)
+        if BEFORE_PRESENTATION_REGEX.search(header) or header.lower().startswith("số liệu trên báo cáo")
+    }
+    if restated and delta:
+        # An explicit prior period can still identify the restated amount, as on a face statement.
+        undated = {i for i in restated if not YEAR_REGEX.search(headers[i]) and not PRIOR_PERIOD_REGEX.search(headers[i])}
+        return original | delta | undated
+    if (
+        original
+        and any(UNIT_REGEX.match(header) for header in headers)
+        and len(subheader) >= 2
+        and subheader[0].lower() == "trình bày lại"
+        and RESTATED_PRESENTATION_REGEX.search(subheader[1])
+    ):
+        # OCR put unit metadata in a column header and displaced the actual captions.
+        return set(range(len(headers)))
+    return set()
+
+
+def _displaced_cash_flow_cells(
+    rows: List[List[str]], header_idx: int, code_col: int, label_col: int, amount_cols: List[int]
+) -> set[tuple[int, int]]:
+    """Flag shifts only in period columns with evidence of a merged cell."""
+    headers = rows[header_idx]
+    if [headers[i].lower() for i in amount_cols] != ["năm nay", "năm trước"]:
+        return set()
+
+    displaced = set()
+    for i in range(header_idx + 1, len(rows) - 3):
+        block = rows[i:i + 4]
+        if not all(len(row) == len(headers) for row in block):
+            continue
+        if [row[code_col] for row in block] != ["02", "03", "05", "06"]:
+            continue
+        labels = [row[label_col].lower() for row in block]
+        if not ("hao mòn" in labels[0] and "dự phòng" in labels[1] and "đầu tư" in labels[2] and "vay" in labels[3]):
+            continue
+        for col in amount_cols:
+            if GLUED_AMOUNT_REGEX.fullmatch(block[0][col]) and block[1][col] and block[2][col] and not block[3][col]:
+                displaced.update(((i + 1, col), (i + 2, col)))
+    return displaced
+
+
+def _column_quality_flag(
+    header_idx: int, index_cols: List[int], period_label: Optional[str], is_prior_period: bool,
+    restatement_cols: set[int],
 ) -> Optional[str]:
     """Mark cells that are not the reported amount of their period."""
     if header_idx in index_cols:
         return "section_index"
+    if header_idx in restatement_cols:
+        return "restatement_column"
     if period_label and RESTATEMENT_COLUMN_REGEX.search(period_label):
         return "restatement_column"
     # Restatement tables often omit the year, which then defaults to the report year.
@@ -209,6 +277,52 @@ def _quality_flag(
     if period_label and period_label.strip() == "%":
         return "percentage_column"
     return None
+
+
+def _numeric_cell_quality_flag(cell_text: str, whole_dong: bool) -> Optional[str]:
+    # Keep the positional fact for provenance, but never use merged or malformed amounts.
+    if GLUED_AMOUNT_REGEX.fullmatch(cell_text):
+        return "glued_numeric_cell"
+    if whole_dong and MIXED_GROUPING_REGEX.fullmatch(cell_text.strip("()-")):
+        return "ambiguous_numeric_cell"
+    return None
+
+
+def _table_statement_type(
+    table: TableRecord, page_text: str, header_idx: int, code_col: int, label_col: int,
+) -> Optional[str]:
+    """Use corroborating rows when the heading is missing or conflicts with the table."""
+    previous_end = 0
+    prose = page_text
+    for index, block in enumerate(TABLE_BLOCK_REGEX.finditer(page_text)):
+        if index == table.table_index:
+            prose = page_text[previous_end:block.start()]
+            break
+        previous_end = block.end()
+
+    heading = statement_type_from_heading(prose)
+    if heading == "notes":
+        return None
+    cash_codes = set()
+    income_codes = set()
+    for row in table.rows[header_idx + 1:]:
+        if len(row) <= max(code_col, label_col):
+            continue
+        code = row[code_col]
+        statement = statement_type_from_label(code, row[label_col])
+        if statement == "cash_flow" and code in CASH_FLOW_ANCHOR_CODES:
+            cash_codes.add(code)
+        elif statement == "income_statement":
+            income_codes.add(code)
+    has_cash_layout = len(cash_codes) >= 2
+    has_income_layout = len(income_codes) >= 2
+    if has_cash_layout and has_income_layout:
+        return None
+    if has_cash_layout:
+        return "cash_flow"
+    if has_income_layout:
+        return "income_statement"
+    return heading
 
 
 def extract_facts_from_table(
@@ -246,6 +360,10 @@ def extract_facts_from_table(
     if not has_code:
         header_str = " ".join([header_str, *next_row])
     unit, currency = detect_unit_and_currency(page_text or "", header_text=header_str)
+    amount_cols = [col for col in value_cols if col not in index_cols]
+    restatement_cols = _restatement_note_columns(headers, next_row if not has_code else [])
+    displaced_cells = _displaced_cash_flow_cells(rows, header_row_idx, line_code_col, label_col, amount_cols)
+    table_statement_type = _table_statement_type(table_record, page_text or "", header_row_idx, line_code_col, label_col)
 
     facts: List[FinancialFact] = []
 
@@ -264,7 +382,6 @@ def extract_facts_from_table(
             if len(note_cell) >= MIN_AMOUNT_DIGITS:
                 value_offset = len(row) - len(headers)
 
-        amount_cols = [col for col in value_cols if col not in index_cols]
         if amount_cols:
             value_offset += _note_cell_offset(row, amount_cols[0] + value_offset, len(headers))
 
@@ -277,6 +394,7 @@ def extract_facts_from_table(
             continue
 
         row_id = f"{table_record.table_id}_r{r_idx}"
+        stmt_type = infer_statement_type(raw_code, original_label, table_statement_type=table_statement_type)
 
         for header_idx in value_cols:
             c_idx = header_idx + value_offset
@@ -307,19 +425,16 @@ def extract_facts_from_table(
 
             fact_id = f"{table_record.table_id}_r{r_idx}_c{c_idx}"
 
-            from src.financial.semantics import infer_statement_type
-
             if is_per_share_label(original_label):
                 fact_unit_scale, fact_unit_status, final_unit = _per_share_unit(original_label, unit)
             else:
                 fact_unit_scale, fact_unit_status, clean_unit = parse_unit_scale(unit)
                 final_unit = clean_unit if clean_unit else unit
-            stmt_type = infer_statement_type(
-                line_code=raw_code,
-                original_label=original_label,
-                period_label=period_label,
-            )
             is_comp = (observation_year != doc_record.year)
+            column_flag = _column_quality_flag(header_idx, index_cols, period_label, is_comp, restatement_cols)
+            whole_dong = currency == "VND" and fact_unit_status == "declared" and fact_unit_scale == 1.0
+            cell_flag = _numeric_cell_quality_flag(cell_val_str, whole_dong)
+            row_flag = "displaced_numeric_cell" if (r_idx, c_idx) in displaced_cells else None
 
             fact = FinancialFact(
                 fact_id=fact_id,
@@ -343,7 +458,7 @@ def extract_facts_from_table(
                 unit_status=fact_unit_status,
                 report_year=doc_record.year,
                 is_comparative=is_comp,
-                quality_flag=_quality_flag(header_idx, index_cols, period_label, is_comp),
+                quality_flag=column_flag or cell_flag or row_flag,
             )
             facts.append(fact)
 
