@@ -8,6 +8,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from src.financial.metrics import _DEFAULT_METRICS
 from src.financial.program.catalog import LINE_ITEMS
 from src.financial.program.executor import lookup_value
+from src.financial.program.income_identity import (
+    identity_check,
+    identity_expense_steps,
+    read_financial_expense,
+    working_value,
+)
 from src.financial.program.models import SELECTION_OPERATIONS, Program, ProgramStep
 from src.financial.program.planner import PERIOD_REGEX
 from src.financial.result import FinancialResult
@@ -490,12 +496,16 @@ def verify_program(
     ``extra_checks`` are checks made elsewhere, for example of an LLM plan against the
     question (layer 3). A FAIL among them rejects the answer like any other critical check.
     ``identity_facts`` are reference lines of the balance sheets that hold a line-440
-    or Circular 200 subtotal input.
+    or Circular 200 subtotal input, and lines of the income statements that hold a line-22
+    input of net financial profit (income_identity.IDENTITY_CODES); without them those
+    identities are NOT_RUN.
     """
     checks: List[VerificationCheck] = []
     errors: List[str] = []
     warnings: List[str] = []
     lookups = [step for step in program.steps if step.op == "lookup"]
+    expense_steps = identity_expense_steps(program)
+    working: Dict[str, float] = {}
 
     _check(
         "program_input_count",
@@ -516,6 +526,17 @@ def verify_program(
         _check_fact_item(step, fact, checks, errors)
         _check_total_resources(step, fact, identity_facts or (), checks, errors, warnings)
         _check_balance_subtotal(step, fact, identity_facts or (), checks, errors, warnings)
+        working[step.step_id] = lookup_value(step, fact)
+        if step.step_id in expense_steps:
+            # Line 22 inside 21 − 22 is read as line 30 of its own table decides, from rows the
+            # service supplies, not from the executor's reading (owner decision 2026-11-18).
+            reading = read_financial_expense(fact, identity_facts or ())
+            check = identity_check(step.step_id, reading)
+            checks.append(check)
+            if check.status != CheckStatus.PASS:
+                errors.append(check.message)
+            else:
+                working[step.step_id] = working_value(reading, fact)
         _check(
             f"program_provenance_{step.step_id}",
             bool(fact.source_path) and fact.page >= 1 and bool(fact.row_id),
@@ -524,9 +545,7 @@ def verify_program(
         )
 
     if len(lookups) == len(result.inputs):
-        values = _recompute_steps(
-            program, {step.step_id: lookup_value(step, fact) for step, fact in zip(lookups, result.inputs)}
-        )
+        values = _recompute_steps(program, {step.step_id: working[step.step_id] for step in lookups})
         recomputed = values[program.final_step_id]
         _check(
             "program_recompute",

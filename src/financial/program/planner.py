@@ -26,6 +26,7 @@ from src.financial.program.catalog import (
     is_balance_sheet_item,
     phrase_table,
 )
+from src.financial.program.income_identity import NET_FINANCIAL_ITEM
 from src.financial.program.models import Program, ProgramStep
 from src.pipeline.query import (
     _company_name_patterns,
@@ -176,6 +177,17 @@ def _read_periods(text: str) -> Tuple[List[Period], str]:
             return [], text
         periods = [Period(year, False) for year in range(first, last + 1)]
         return periods, text[: span.start()] + " " + text[span.end():]
+    span = SPAN_REGEX.search(text)
+    if span:
+        # "từ đầu năm 2023 đến đầu năm 2019": a span must end after it starts, as a range must
+        # (review finding 5, owner decision 2026-11-18). An opening balance is the year before's end.
+        ends = [
+            int(match.group("open_year")) - 1 if match.group("opening")
+            else int(match.group("close_date") or match.group("close_long") or match.group("plain"))
+            for match in PERIOD_REGEX.finditer(span.group(0))
+        ]
+        if len(ends) != 2 or not ends[0] < ends[1]:
+            return [], text
 
     periods: List[Period] = []
 
@@ -302,7 +314,9 @@ class _Builder:
         if item in DIFFERENCE_ITEMS:
             _, lines, note, _ = DIFFERENCE_ITEMS[item]
             self.assumptions.append(note)
-            if any(line in EXPENSE_ITEMS for line in lines) and EXPENSE_ASSUMPTION not in self.assumptions:
+            # Line 22 in net financial profit is read as line 30 decides; its note says so.
+            expense_by_size = item != NET_FINANCIAL_ITEM and any(line in EXPENSE_ITEMS for line in lines)
+            if expense_by_size and EXPENSE_ASSUMPTION not in self.assumptions:
                 self.assumptions.append(EXPENSE_ASSUMPTION)
             parts = [self.add("lookup", item=line, ticker=company, year=year) for line in lines]
             return self.add("diff", operands=parts)
@@ -377,6 +391,15 @@ def _plan(intent: Intent) -> Optional[Program]:
     if is_max and is_min:
         return None
     ordered = bool(ORDERED_DIFF_WORDS.search(text))
+    if ordered and (HIGHER_WORDS.search(text) or DIFF_DOWN_WORDS.search(text)):
+        # "Hiệu giữa A và B, B cao hơn bao nhiêu?": the stated order and a direction word can
+        # disagree, so no order is chosen (review finding 2, owner decision 2026-11-18).
+        return None
+    if AVG_WORDS.search(text) and (
+        GROWTH_WORDS.search(text) or DIFF_UP_WORDS.search(text) or DIFF_DOWN_WORDS.search(text)
+    ):
+        # An average growth or difference is not computed, over a range or not (review finding 4).
+        return None
     if ordered and len(items) == 2 and items[0] == items[1]:
         # "X của A năm 2018 trừ đi X của B năm 2018" names the one item twice.
         items = items[:1]
@@ -407,7 +430,7 @@ def _plan(intent: Intent) -> Optional[Program]:
             return None
         ends = _range_ends(periods)
         if ends is not None:
-            if is_avg or is_max or is_min or is_which or intent.separate_sum:
+            if is_max or is_min or is_which or intent.separate_sum:
                 return None
             periods = ends
             intent = intent._replace(periods=ends)
@@ -437,9 +460,7 @@ def _plan(intent: Intent) -> Optional[Program]:
         if points != 2 or is_diff == is_growth:
             return None
         if ordered:
-            # The first point named minus the second; a "lower" word would contradict that order.
-            if DIFF_DOWN_WORDS.search(text):
-                return None
+            # The first point named minus the second (a direction word was refused above).
             if len(companies) > 1:
                 across = [(company, periods[0]) for company in (intent.mention_order or companies)]
         elif len(companies) == 1:

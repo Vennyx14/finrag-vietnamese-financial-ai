@@ -29,6 +29,7 @@ from src.financial.program.catalog import PLAN_ITEMS
 from src.financial.program.grounding import _LLM_ITEM_KEYS, gate_reason
 from src.financial.program.llm_planner import SYSTEM_PROMPT
 from src.financial.program.planner import RANGE_ASSUMPTION_MARK, plan_question
+from src.financial.program.verifier import verify_program
 from src.financial.resolution import named_other_item
 from src.pipeline.query import order_by_mention
 
@@ -369,10 +370,40 @@ def app(tmp_path_factory):
         _row("ZQA", 5, "320", "10. Vay và nợ thuê tài chính ngắn hạn", 200 * BN, 2024),
         _row("ZQA", 6, "338", "8. Vay và nợ thuê tài chính dài hạn", 300 * BN, 2024),
         _row("ZQA", 7, "270", "TỔNG CỘNG TÀI SẢN", 2_000 * BN, 2024),
+        # Line 30 of the same table fits line 22 read by its size: 100 + (50 − 30) − (10 + 15) = 95.
+        _row("ZQA", 8, "20", "5. Lợi nhuận gộp về bán hàng và cung cấp dịch vụ", 100 * BN, 2024),
+        _row("ZQA", 9, "25", "8. Chi phí bán hàng", 10 * BN, 2024),
+        _row("ZQA", 10, "26", "9. Chi phí quản lý doanh nghiệp", 15 * BN, 2024),
+        _row("ZQA", 11, "30", "10. Lợi nhuận thuần từ hoạt động kinh doanh", 95 * BN, 2024),
         # ZQB 2024: interest expense only.
         _row("ZQB", 0, "23", "Trong đó: Chi phí lãi vay", 5 * BN, 2024),
         # ZQC 2024: no long-term borrowings line.
         _row("ZQC", 0, "320", "Vay ngắn hạn", 70 * BN, 2024),
+    ]
+    # Line 22 below zero in the four cases of the line-30 rule (owner decision 2026-11-18).
+    # ZQD: a genuine negative expense (a reversal); line 30 fits only the signed value:
+    # 100 + (50 − (−30)) + 5 − (10 + 15) = 160, where the size would give 100.
+    # ZQE: no line 30. ZQF: line 30 fits neither reading. ZQG: line 20 printed twice with two values.
+    for ticker, line_30 in (("ZQD", 160), ("ZQE", None), ("ZQF", 130), ("ZQG", 100)):
+        rows += [
+            _row(ticker, 1, "20", "5. Lợi nhuận gộp về bán hàng và cung cấp dịch vụ", 100 * BN, 2024),
+            _row(ticker, 2, "21", "6. Doanh thu hoạt động tài chính", 50 * BN, 2024),
+            _row(ticker, 3, "22", "7. Chi phí tài chính", -30 * BN, 2024),
+            _row(ticker, 4, "24", "8. Phần lãi hoặc lỗ trong công ty liên doanh, liên kết", 5 * BN, 2024),
+            _row(ticker, 5, "25", "9. Chi phí bán hàng", 10 * BN, 2024),
+            _row(ticker, 6, "26", "10. Chi phí quản lý doanh nghiệp", 15 * BN, 2024),
+        ]
+        if line_30 is not None:
+            rows.append(_row(ticker, 7, "30", "11. Lợi nhuận thuần từ hoạt động kinh doanh", line_30 * BN, 2024))
+    rows.append(_row("ZQG", 8, "20", "Lợi nhuận gộp", 90 * BN, 2024))
+    # ZQH: line 22 above zero, and line 30 fits it: 100 + (50 − 30) − (10 + 15) = 95.
+    rows += [
+        _row("ZQH", 1, "20", "5. Lợi nhuận gộp về bán hàng và cung cấp dịch vụ", 100 * BN, 2024),
+        _row("ZQH", 2, "21", "6. Doanh thu hoạt động tài chính", 50 * BN, 2024),
+        _row("ZQH", 3, "22", "7. Chi phí tài chính", 30 * BN, 2024),
+        _row("ZQH", 4, "25", "8. Chi phí bán hàng", 10 * BN, 2024),
+        _row("ZQH", 5, "26", "9. Chi phí quản lý doanh nghiệp", 15 * BN, 2024),
+        _row("ZQH", 6, "30", "10. Lợi nhuận thuần từ hoạt động kinh doanh", 95 * BN, 2024),
     ]
     path = tmp_path_factory.mktemp("p4_5") / "facts.parquet"
     pd.concat([build_mini_facts(), pd.DataFrame(rows)], ignore_index=True).to_parquet(path, index=False)
@@ -385,6 +416,122 @@ def answered(response):
 
 def item_checks(response):
     return {c.name: c.status for c in response.verification.checks if c.name.startswith("program_fact_item")}
+
+
+def identity_checks(response):
+    return {c.name: c.status for c in response.verification.checks if c.name.startswith("program_identity_30")}
+
+
+NET_FINANCIAL_QUESTION = "Lợi nhuận thuần từ hoạt động tài chính của {ticker} năm 2024 là bao nhiêu tỷ đồng?"
+
+
+class TestNetFinancialProfitReadsLine22WithLine30:
+    """Owner decision 2026-11-18 (review finding 1): line 22 is read by its size when line 30
+    of the same table fits that reading, by its printed sign when only that fits, and the
+    question is refused, with no number, when neither fits or line 20, 21 or 30 is missing."""
+
+    def test_genuine_negative_expense_keeps_its_sign(self, app):
+        response = app.ask(NET_FINANCIAL_QUESTION.format(ticker="ZQD"))
+        assert answered(response), response.error_message
+        assert response.calculation.value == 80 * BN  # 50bn − (−30bn)
+        assert [e.line_code for e in response.evidence] == ["21", "22"]
+        assert identity_checks(response) == {"program_identity_30_#1": "PASS"}
+        assert any("Mã số 30" in warning and "dấu" in warning for warning in response.verification.warnings)
+
+    def test_positive_expense_that_fits_line_30(self, app):
+        response = app.ask(NET_FINANCIAL_QUESTION.format(ticker="ZQH"))
+        assert answered(response), response.error_message
+        assert response.calculation.value == 20 * BN
+        assert identity_checks(response) == {"program_identity_30_#1": "PASS"}
+
+    @pytest.mark.parametrize(
+        "ticker, status",
+        [("ZQE", "NOT_RUN"), ("ZQF", "FAIL"), ("ZQG", "NOT_RUN")],
+    )
+    def test_refused_without_a_number(self, app, ticker, status):
+        response = app.ask(NET_FINANCIAL_QUESTION.format(ticker=ticker))
+        assert response.status == ResponseStatus.REJECTED
+        assert response.calculation is None
+        assert response.verification is not None
+        assert identity_checks(response) == {"program_identity_30_#1": status}
+        assert "Mã số 30" in response.error_message
+        assert "không đưa ra con số" in response.error_message
+
+    def test_the_rule_reaches_every_use_of_the_item(self, app):
+        # A difference between two companies uses the reading of each one.
+        response = app.ask(
+            "Lợi nhuận thuần từ hoạt động tài chính của ZQD năm 2024 trừ đi lợi nhuận thuần từ hoạt động "
+            "tài chính của ZQH năm 2024 là bao nhiêu tỷ đồng?"
+        )
+        assert answered(response), response.error_message
+        assert response.calculation.value == 60 * BN  # 80bn − 20bn
+        assert set(identity_checks(response).values()) == {"PASS"} and len(identity_checks(response)) == 2
+        refused = app.ask(
+            "Lợi nhuận thuần từ hoạt động tài chính của ZQD năm 2024 trừ đi lợi nhuận thuần từ hoạt động "
+            "tài chính của ZQF năm 2024 là bao nhiêu tỷ đồng?"
+        )
+        assert refused.status == ResponseStatus.REJECTED and refused.calculation is None
+
+    def test_verifier_does_not_pass_the_identity_without_the_rows(self, app):
+        # Principle 20: without the rows of line 30's table the check is NOT_RUN and the answer REJECTED.
+        question = NET_FINANCIAL_QUESTION.format(ticker="ZQA")
+        program = plan_question(question)
+        result = app.program_executor.run(program)
+        verification = verify_program(program, result, question, identity_facts=[])
+        statuses = {c.check_name: c.status for c in verification.checks if c.check_name.startswith("program_identity_30")}
+        assert statuses == {"program_identity_30_#1": "NOT_RUN"}
+        assert verification.status == "REJECTED"
+
+    def test_verifier_rejects_a_reading_line_30_does_not_support(self, app):
+        # ZQD fits only the signed value; a result computed with the size (50 − 30 = 20bn) is rejected.
+        question = NET_FINANCIAL_QUESTION.format(ticker="ZQD")
+        program = plan_question(question)
+        result = app.program_executor.run(program)
+        wrong = result.model_copy(update={"value": 20 * BN})
+        verification = verify_program(program, wrong, question, identity_facts=app._collect_identity_facts(result))
+        assert verification.status == "REJECTED"
+        statuses = {c.check_name: c.status for c in verification.checks}
+        assert statuses["program_identity_30_#1"] == "PASS"
+        assert statuses["program_recompute"] == "FAIL"
+
+
+class TestReviewRefusals:
+    """Owner decisions 2026-11-18 (review findings 2, 4 and 5)."""
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            # Finding 2: an ordered difference with a direction word.
+            "Hiệu giữa doanh thu thuần của FPT và HPG năm 2024, HPG cao hơn bao nhiêu?",
+            "Hiệu giữa chi phí bán hàng của ZQX và ZQY năm 2024, ZQX nhiều hơn bao nhiêu?",
+            "Chi phí bán hàng của ZQX năm 2024 trừ đi chi phí bán hàng năm 2023, cao hơn bao nhiêu?",
+            "Chi phí bán hàng của ZQX năm 2024 trừ đi chi phí bán hàng của ZQY năm 2024 thì lớn hơn bao nhiêu?",
+            # Finding 4: an average with a growth or a difference, in every branch.
+            "Tăng trưởng bình quân doanh thu thuần của FPT năm 2024 so với năm 2021",
+            "Tăng trưởng trung bình chi phí bán hàng của ZQX năm 2024 so với năm 2023",
+            "Chênh lệch bình quân chi phí bán hàng của ZQX năm 2024 và năm 2023",
+            "Chênh lệch chi phí bán hàng trung bình của ZQX và ZQY năm 2024",
+            # Finding 5: a "từ … đến …" span that ends before it starts.
+            "Tăng trưởng tổng tài sản của FPT từ đầu năm 2023 đến đầu năm 2019",
+            "Tăng trưởng tổng tài sản của FPT từ 31/12/2023 đến 31/12/2019",
+            "Chênh lệch tổng nguồn vốn của ZQX từ đầu năm 2024 đến cuối năm 2021",
+            "Tăng trưởng tổng nguồn vốn của ZQX từ đầu năm 2024 đến cuối năm 2023",
+        ],
+    )
+    def test_no_program(self, question):
+        assert plan_question(question) is None
+
+    @pytest.mark.parametrize(
+        "question, years",
+        [
+            # Spans in their order still read the two ends.
+            ("Tăng trưởng tổng nguồn vốn của ZQX từ đầu năm 2019 đến đầu năm 2023", [2022, 2018]),
+            ("Tăng trưởng tổng nguồn vốn của ZQX từ 31/12/2019 đến 31/12/2023", [2023, 2019]),
+            ("Tăng trưởng tổng nguồn vốn của ZQX từ đầu năm 2023 đến cuối năm 2023", [2023, 2022]),
+        ],
+    )
+    def test_spans_in_order_still_answer(self, question, years):
+        assert [year for _, _, year in lookups(question)] == years
 
 
 class TestThroughAsk:
@@ -437,6 +584,10 @@ class TestThroughAsk:
         assert response.calculation.value == 20 * BN  # 50bn - |-30bn|
         assert [e.line_code for e in response.evidence] == ["21", "22"]
         assert set(item_checks(response).values()) == {"PASS"}
+
+    def test_net_financial_profit_checks_line_30(self, app):
+        response = app.ask("Lợi nhuận thuần từ hoạt động tài chính của ZQA năm 2024 là bao nhiêu tỷ đồng?")
+        assert identity_checks(response) == {"program_identity_30_#1": "PASS"}
 
     def test_pre_tax_margin_is_a_percentage(self, app):
         response = app.ask("Tỷ suất lợi nhuận trước thuế của ZQA năm 2024 là bao nhiêu phần trăm?")
@@ -496,3 +647,38 @@ class TestRealData:
         assert answered(response), response.error_message
         assert [e.line_code for e in response.evidence] == lines
         assert response.calculation.value == pytest.approx(value, rel=1e-12)
+
+    @pytest.mark.parametrize(
+        "question, value",
+        [
+            # Review finding 1, read from the raw OCR pages by the agent (not an independent check).
+            # DIG 2024 separate p12 (VND): 20 = 349.872.288.363, 21 = 114.572.887.886,
+            # 22 = (19.156.840.104), 25 = 23.809.715.983, 26 = 118.967.778.734, 30 = 340.824.521.636.
+            # Line 30 fits only the signed value of line 22; note VI.6 (p44) shows a provision
+            # reversal of (42.107.569.276) behind it. 114.572.887.886 + 19.156.840.104.
+            ("Lợi nhuận thuần từ hoạt động tài chính của công ty mẹ DIG năm 2024 là bao nhiêu tỷ đồng?",
+             133_729_727_990),
+            # FIT 2024 separate p11 (VND): 20 = 7.835.606.642, 21 = 89.148.607.028,
+            # 22 = (23.893.803.184), 25 = -, 26 = 35.997.899.072, 30 = 84.880.117.782 (signed fits).
+            ("Lợi nhuận thuần từ hoạt động tài chính của công ty mẹ FIT năm 2024 là bao nhiêu tỷ đồng?",
+             113_042_410_212),
+        ],
+    )
+    def test_net_financial_profit_with_a_negative_expense(self, real_app, question, value):
+        response = real_app.ask(question)
+        assert answered(response), response.error_message
+        assert [e.line_code for e in response.evidence] == ["21", "22"]
+        assert response.calculation.value == pytest.approx(value, rel=1e-12)
+        assert set(identity_checks(response).values()) == {"PASS"}
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Hiệu giữa doanh thu thuần của FPT và HPG năm 2024, HPG cao hơn bao nhiêu?",
+            "Tăng trưởng bình quân doanh thu thuần của FPT năm 2024 so với năm 2021",
+            "Tăng trưởng tổng tài sản của FPT từ đầu năm 2023 đến đầu năm 2019",
+            "Tăng trưởng tổng tài sản của FPT từ 31/12/2023 đến 31/12/2019",
+        ],
+    )
+    def test_review_examples_are_refused(self, real_app, question):
+        assert not answered(real_app.ask(question))

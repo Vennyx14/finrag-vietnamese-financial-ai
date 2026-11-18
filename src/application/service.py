@@ -33,6 +33,12 @@ from src.financial.metrics import MetricRegistry, default_metric_registry
 from src.financial.program.catalog import build_extended_registry
 from src.financial.program.executor import ProgramExecutor
 from src.financial.program.grounding import check_plan, gate_reason
+from src.financial.program.income_identity import (
+    EXPENSE_LINE_CODE,
+    IDENTITY_CODES as INCOME_IDENTITY_CODES,
+    RETRIEVE_TOP_K,
+    IdentityRefusal,
+)
 from src.financial.program.llm_planner import LLMPlanner, LLMPlanOutcome
 from src.financial.program.models import Program
 from src.financial.program.planner import names_stated_period, plan_question
@@ -197,15 +203,28 @@ class FinRAGApplication:
         ]
 
     def _collect_identity_facts(self, res: FinancialResult) -> List[RetrievalResult]:
-        """Lines from the source balance sheets for the program verifier.
+        """Reference lines for the program verifier: balance-sheet lines for a line-440 or
+        Circular 200 subtotal input, and income-statement lines for a line-22 input.
 
-        Subtotals are matched within one table. The verifier checks the exact column and layout.
+        Balance subtotals are matched within one table and the verifier checks the exact column
+        and layout. For line 22 only rows of the same table are kept. These facts never feed the answer.
         """
         if self.retriever is None:
             return []
         input_ids = {inp.fact_id for inp in res.inputs}
         facts: List[RetrievalResult] = []
         for inp in res.inputs:
+            if inp.line_code == EXPENSE_LINE_CODE:
+                # The income statement table that holds a line-22 input, for the line-30 identity
+                # of net financial profit. Input facts are kept: line 21 is one of its rows.
+                for line_code in INCOME_IDENTITY_CODES:
+                    query = FinancialQuery(
+                        ticker=inp.ticker, year=inp.year, statement_scope=inp.statement_scope, line_code=line_code
+                    )
+                    facts.extend(
+                        fact for fact in self.retriever.retrieve(query, top_k=RETRIEVE_TOP_K)
+                        if fact.table_id == inp.table_id
+                    )
             is_total = inp.line_code == TOTAL_RESOURCES_LINE_CODE
             reference_codes = (
                 TOTAL_RESOURCES_IDENTITY_CODES if is_total else BALANCE_SUBTOTAL_IDENTITIES.get(inp.line_code, ())
@@ -493,6 +512,8 @@ class FinRAGApplication:
         )
         try:
             res = self.program_executor.run(program)
+        except IdentityRefusal as e:
+            return self._identity_refusal(e, raw_query, resolved_dto, t0, planner)
         except ReasoningError as e:
             err_cat, user_msg = self._classify_reasoning_error(str(e))
             return FinRAGResponse(
@@ -538,6 +559,42 @@ class FinRAGApplication:
                 latency_ms=round((time.time() - t0) * 1000, 2),
                 is_trusted=False,
             )
+
+    def _identity_refusal(
+        self,
+        error: IdentityRefusal,
+        raw_query: str,
+        resolution_dto: ResolutionDTO,
+        t0: float,
+        planner: Optional[PlannerTraceDTO],
+    ) -> FinRAGResponse:
+        """REJECTED with no number: line 30 of the report decides no reading of line 22."""
+        check = error.check
+        verification = VerificationDTO(
+            status=VerificationStatus.REJECTED.value,
+            overall_pass=False,
+            summary=f"[REJECTED] {resolution_dto.metric}: {check.check_name} {check.status.value}; no value is shown",
+            checks=[
+                VerificationCheckDTO(
+                    name=check.check_name, status=check.status, severity=check.severity.value, message=check.message
+                )
+            ],
+            errors=[check.message],
+        )
+        return FinRAGResponse(
+            query=raw_query,
+            status=ResponseStatus.REJECTED,
+            error_category=ErrorCategory.VERIFICATION_REJECTED,
+            error_message=(
+                "Không xác định được cách đọc Chi phí tài chính (Mã số 22) từ Lợi nhuận thuần từ hoạt động "
+                f"kinh doanh (Mã số 30) của cùng báo cáo: {error.reason} Hệ thống không đưa ra con số."
+            ),
+            verification=verification,
+            resolution=resolution_dto,
+            planner=planner,
+            latency_ms=round((time.time() - t0) * 1000, 2),
+            is_trusted=False,
+        )
 
     def _to_response(
         self,

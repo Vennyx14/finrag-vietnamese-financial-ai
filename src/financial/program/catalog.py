@@ -181,7 +181,9 @@ DIFFERENCE_ITEMS: Dict[str, Tuple[str, Tuple[str, str], str, Tuple[str, ...]]] =
         "Lợi nhuận thuần từ hoạt động tài chính",
         ("financial_income", "financial_expense"),
         "Lợi nhuận thuần từ hoạt động tài chính = Doanh thu hoạt động tài chính (Mã số 21) − "
-        "Chi phí tài chính (Mã số 22).",
+        "Chi phí tài chính (Mã số 22). Mã số 22 lấy theo độ lớn; nếu chỉ cách giữ dấu âm ghi trên báo cáo "
+        "mới khớp với Lợi nhuận thuần từ hoạt động kinh doanh (Mã số 30) của cùng bảng thì giữ dấu âm; "
+        "nếu không cách nào khớp, hệ thống không trả lời.",
         tuple(
             f"{profit} {net}{link} hoạt động tài chính"
             for profit in ("lợi nhuận", "lãi")

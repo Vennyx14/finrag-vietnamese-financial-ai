@@ -10,9 +10,21 @@ from src.financial.calculator import (
     compute_ratio,
 )
 from src.financial.program.catalog import EXPENSE_ITEMS
+from src.financial.program.income_identity import (
+    IDENTITY_CODES,
+    RETRIEVE_TOP_K,
+    SIGNED,
+    IdentityRefusal,
+    identity_check,
+    identity_expense_steps,
+    read_financial_expense,
+    signed_reading_note,
+    working_value,
+)
 from src.financial.program.models import Program, ProgramStep, SELECTION_OPERATIONS
 from src.financial.reasoning import FinancialReasoningEngine
 from src.financial.result import CalculationStep, ExecutionTrace, FinancialResult, fact_to_evidence
+from src.pipeline.query import FinancialQuery
 from src.retrieval.ranking import RetrievalResult
 
 
@@ -76,6 +88,28 @@ class ProgramExecutor:
     def __init__(self, engine: FinancialReasoningEngine):
         self.engine = engine
 
+    def table_rows(self, fact: RetrievalResult) -> List[RetrievalResult]:
+        """Rows of the line-30 identity for the fact's company, year and scope (any report)."""
+        rows: List[RetrievalResult] = []
+        for code in IDENTITY_CODES:
+            query = FinancialQuery(
+                ticker=fact.ticker, year=fact.year, statement_scope=fact.statement_scope, line_code=code
+            )
+            rows.extend(self.engine.retriever.retrieve(query, top_k=RETRIEVE_TOP_K))
+        return rows
+
+    def _expense_value(self, step: ProgramStep, fact: RetrievalResult, warnings: List[str]) -> float:
+        """Line 22 inside 21 − 22, read as line 30 of its table decides (owner decision 2026-11-18)."""
+        reading = read_financial_expense(fact, self.table_rows(fact))
+        if reading.reading is None:
+            raise IdentityRefusal(identity_check(step.step_id, reading), reading.reason)
+        value = working_value(reading, fact)
+        if reading.reading == SIGNED and value < 0:
+            note = signed_reading_note(fact)
+            if note not in warnings:
+                warnings.append(note)
+        return value
+
     def run(self, program: Program) -> FinancialResult:
         """Execute every step. Reasoning errors propagate to the application layer."""
         values: Dict[str, float] = {}
@@ -83,6 +117,7 @@ class ProgramExecutor:
         inputs: List[RetrievalResult] = []
         warnings: List[str] = []
         answer_label = None
+        identity_steps = identity_expense_steps(program)
 
         for step in program.steps:
             if step.op == "lookup":
@@ -90,7 +125,10 @@ class ProgramExecutor:
                     step.ticker, step.year, step.item, step.statement_scope, step.report_year
                 )
                 inputs.append(fact)
-                values[step.step_id] = lookup_value(step, fact)
+                if step.step_id in identity_steps:
+                    values[step.step_id] = self._expense_value(step, fact, warnings)
+                else:
+                    values[step.step_id] = lookup_value(step, fact)
                 trace.append(
                     CalculationStep(
                         step_id=step.step_id,
