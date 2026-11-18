@@ -42,6 +42,8 @@ Cập nhật 2026-11-11, sau bước sửa trước P4 và hai lần sửa sau r
 
 Cập nhật 2026-11-10, sau bước sửa trước P4: 921 test pass, 0 skip. Bạn đã trả lời P3.7: **bật lớp 3 trên tập phát triển**, có nhãn "thử nghiệm" trên giao diện; công tắc chỉ nằm trong `.env` của bạn (`FINRAG_LLM_PLANNER=on`), mặc định trong code và `.env.example` vẫn là tắt. Từ nay số đo tham chiếu là số khi bật lớp 3 (báo cáo kèm số khi tắt): 128 trong 766 câu được trả lời khi bật (16,7%), 110 khi tắt; silver v2 148/148 cả hai chế độ, `verified_wrong` 0. Đây là độ phủ, không phải độ chính xác; nhãn silver chưa có người kiểm định.
 
+Cập nhật 2026-11-18, sau khi gộp k-scope, k-verify-ui, k-ingest và k-scope-fix: 1341 test pass, 0 lỗi, 1 skip (test symlink Windows). Fact được dựng lại (K27, K28, K33): 17.418 fact có cờ và không bao giờ dùng để trả lời (trước là 16.415); checkout chính cần chạy lại `python scripts/prepare_data.py`. Từ chối thêm câu dự báo, khuyên đầu tư, chỉ tiêu kế hoạch và câu có ngưỡng (K53, K51d); siết kiểm tra dòng 440 và thêm đẳng thức tổng phụ (K52); kiểm tra hệ số đơn vị chỉ PASS khi báo cáo khác xác nhận (K34); giao diện hiện số kiểu Việt Nam và sửa thứ tự năm trong công thức tăng trưởng (K31 một phần, K29). Độ phủ khi tắt lớp 3: 141/766 (18,4%); khi bật lớp 3: **chưa đo lại** (157/766 là số trước các thay đổi này). Silver v2 147/148, `verified_wrong` 0, khi tắt lớp 3. Còn chờ bạn: đo lớp 3, quyết định về dòng có giá trị 0 bị bỏ (K52), nguồn ngoài bảng cân đối FTS/MBS (K28), dung sai K35.
+
 655 câu phát triển còn bị từ chối. Lý do lớn nhất theo `data/manifests/question_coverage.csv`:
 
 | Lý do từ chối | Số câu (xấp xỉ) |

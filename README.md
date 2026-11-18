@@ -144,7 +144,7 @@ What verification cannot do: it catches tampering and many OCR misreads, but not
 |---|---|---|
 | Corpus | ViFinQA release built on the TiniX OCR annual financial statements: 1,973 report files, 100 tickers, report years 2015–2025 | dataset card in `data/external/ViFinQA/` |
 | Questions | 1,012 in the ViFinQA release: 766 development questions and 246 sealed for a one-time evaluation | `docs/holdout_v1_seal.md` |
-| Extracted facts | 365,954 rows, of which 16,415 carry a quality flag and never answer | AGENTS.md Section 2, rebuilt 2026-11-08 |
+| Extracted facts | 365,954 rows, of which 17,418 carry a quality flag and never answer (glued OCR cells, restatement and adjustment columns, ambiguous or row-shifted cells among them) | AGENTS.md Section 2, rebuilt 2026-11-18 (k-ingest); run `python scripts/prepare_data.py` after pulling |
 | Tickers with facts | 78 of 100; the other 22 are commercial banks and financial institutions whose statements do not use the Circular 200/133 line-code layout | `docs/bank_ingestion_gap_analysis.md` |
 | Units | 346,648 rows declared, 19,103 inferred, 203 unknown | AGENTS.md Section 2 |
 | Storage | `data/processed/financial_facts.parquet`, local only | gitignored |
@@ -170,11 +170,11 @@ Counts change often; the authoritative, dated record is [AGENTS.md](AGENTS.md) S
 
 | Measurement | Result | Provenance |
 |---|---|---|
-| Test suite | **1246 passed, 0 failed, 1 skipped** (the skip is a Windows symlink test) | Verified 2026-11-17: `python -m pytest -rs`, Python 3.11.9, full local data |
+| Test suite | **1341 passed, 0 failed, 1 skipped** (the skip is a Windows symlink test) | Verified 2026-11-18: `python -m pytest -rs -q`, Python 3.11.9, full local data rebuilt by k-ingest |
 | Reasoning regression benchmark | 25/25 valid cases correct, 5/5 invalid rejected | Reported in AGENTS.md Section 2; 30 self-authored cases, regression only |
 | Verification regression benchmark | 30/30 valid accepted, 30/30 injected mutations rejected | Reported in AGENTS.md Section 2; 60 self-authored cases; mutations are applied after reasoning, so this tests tamper detection, not wrong-fact selection |
-| Answer coverage, layer 3 off | 140 of 766 development questions (18.3%, Wilson 95% 15.7–21.2%) | Reported 2026-11-14/15: `python scripts/run_question_coverage.py` |
-| Answer coverage, layer 3 on | 157 of 766 (20.5%, Wilson 95% 17.8–23.5%) | Reported 2026-11-15: `python scripts/run_layer3_coverage.py --silver`, from the LLM cache |
+| Answer coverage, layer 3 off | 141 of 766 development questions (18.4%, Wilson 95% 15.8–21.3%) | Reported 2026-11-18: `python scripts/run_question_coverage.py`, committed in `data/manifests/question_coverage.csv` |
+| Answer coverage, layer 3 on | 157 of 766 (20.5%, Wilson 95% 17.8–23.5%), measured before the 2026-11-18 changes; not yet remeasured | Reported 2026-11-15: `python scripts/run_layer3_coverage.py --silver`, from the LLM cache |
 | Silver v2 | 147 of 148 with layer 3 on and off; 0 verified-wrong. The one miss is a question the system now refuses as REJECTED because the OCR value fails the identity check | Reported: `python scripts/evaluate_silver.py`; LLM-prefilled labels, not verified by a person |
 | Labels frozen before M4 code | 37 correct, 0 wrong, 5 refused of 42 | Reported; same caveat |
 
@@ -186,7 +186,7 @@ Metric definitions used in reports (EA execution accuracy, PA program accuracy, 
 
 ## 7. Examples
 
-Run on 2026-11-17 with `FinRAGApplication()` (layer 3 off). Values are what the system returned; they are not independently audited.
+Run on 2026-11-17 with `FinRAGApplication()` (layer 3 off). Values are what the system returned; they are not independently audited. The strings below are those of `ask()`; since 2026-11-18 the Streamlit UI shows them in Vietnamese notation through `for_display()` (for example "62.848,79 tỷ đồng", "15,00%", "+19,44%").
 
 | Question | Path | Result | Status |
 |---|---|---|---|
@@ -197,7 +197,7 @@ Run on 2026-11-17 with `FinRAGApplication()` (layer 3 off). Values are what the 
 | `Lợi nhuận gộp của FPT năm 2024` | program layer, catalog lookup | ₫23.70T | VERIFIED |
 | `Hàng tồn kho của VNM năm 2024` | program layer, catalog lookup | answered | VERIFIED |
 | `Công ty nào có doanh thu thuần cao hơn năm 2024, FPT hay VNM?` | program layer, argmax | FPT (₫62.85T) | VERIFIED |
-| `Nên mua cổ phiếu FPT không?` | refused: no supported metric | none | ERROR, `unsupported` |
+| `Nên mua cổ phiếu FPT không?` | refused: investment advice is out of scope (re-run 2026-11-18) | none | ERROR, `unsupported` |
 | `Doanh thu thuần XYZ năm 2024` | refused: unknown ticker | none | ERROR, `DATA_NOT_FOUND` |
 | `Doanh thu thuần của SSI năm 2024` | refused: facts exist for SSI, but no candidate passed the validation rules for net revenue | none | ERROR, `DATA_NOT_FOUND` |
 | `Doanh thu thuần VCB năm 2024` | refused: bank, no extracted facts | none | ERROR, `DATA_NOT_FOUND` |
@@ -387,7 +387,7 @@ The long-term goal is to go beyond question answering: analyse a company's finan
 - **Rule-based understanding.** Question parsing is deterministic matching, not a general language model; unusual phrasing is refused or, in rare cases, misread (K49–K53).
 - **ROA and ROE use the closing balance,** not a two-year average, and say so in a warning.
 - **Granularity of citation** is the OCR text (page, table, row, column), not PDF coordinates.
-- **Open defects** are listed in [AGENTS.md](AGENTS.md) Section 13. Notable ones: display of ratio differences and growth formulas (K29–K32), OCR misreads (K27, K41), base-path answers for narrower quantities (K49, K50), forecast and advice wording ignored (K53).
+- **Open defects** are listed in [AGENTS.md](AGENTS.md) Section 13. Notable ones: display of ratio differences, Vietnamese formatting leftovers and units asked in the question (K30–K32), OCR misreads that still have valid digit groups (K27, K41), restated or off-balance-sheet figures that disagree between reports (K28), base-path answers for narrower quantities (K49, K50), forecast and advice phrasings outside the refusal word list (K53), separate-report files that hold a consolidated page (K54).
 
 ## 13. Development workflow
 
