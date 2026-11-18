@@ -36,6 +36,10 @@ PERIOD_REGEX = re.compile(
 STUB_PERIOD_REGEX = re.compile(
     r"(?:trong\s+)?kỳ từ (?:ngày\s*)?\d{1,2}[/.-]\d{1,2}[/.-]((?:19|20)\d{2}) đến (?:ngày\s*)?31[/.-]12[/.-]\1"
 )
+_DURING_TAX_YEAR = re.compile(r"\btrong năm\b(?:\s+tài chính)?(?:\s+((?:19|20)\d{2})\b)?")
+_TAX_CLOSING_YEAR = re.compile(
+    r"\b(?:cuối năm(?: tài chính)?\s+|31[/.-]12[/.-]|31 tháng 12 năm\s+)((?:19|20)\d{2})\b"
+)
 RANGE_REGEX = re.compile(
     r"(?:từ|giai đoạn)\s*(?:năm\s*|cuối năm\s*)?((?:19|20)\d{2})\s*(?:đến|tới|-|–|—)\s*(?:năm\s*|cuối năm\s*)?((?:19|20)\d{2})"
 )
@@ -310,6 +314,10 @@ def _plan(intent: Intent) -> Optional[Program]:
     builder.assumptions.extend(intent.assumptions)
     if any(p.is_opening and not all(is_balance_sheet_item(i) for i in items) for p in periods):
         return None
+    is_max = bool(MAX_WORDS.search(text))
+    is_min = bool(MIN_WORDS.search(text))
+    if is_max and is_min:
+        return None
 
     if len(items) == 2 and len(companies) == 1 and len(periods) == 1:
         if not (RATIO_WORDS.search(text) and CONNECTOR_WORDS.search(text)):
@@ -329,8 +337,6 @@ def _plan(intent: Intent) -> Optional[Program]:
     is_diff = bool(DIFF_UP_WORDS.search(text) or DIFF_DOWN_WORDS.search(text))
     is_growth = bool(GROWTH_WORDS.search(text))
     is_avg = bool(AVG_WORDS.search(text))
-    is_max = bool(MAX_WORDS.search(text))
-    is_min = bool(MIN_WORDS.search(text))
     is_which = bool(WHICH_WORDS.search(text))
     points = len(companies) * len(periods)
 
@@ -389,4 +395,12 @@ def plan_question(question: str) -> Optional[Program]:
     # Catalog line codes follow Circular 200; securities firms and insurers use them for other lines (K46).
     if any(company in OTHER_TEMPLATE_TICKERS for company in intent.companies):
         return None
+    if "taxes_payable_to_state" in intent.items:
+        text = " ".join(question.lower().split())
+        during = _DURING_TAX_YEAR.findall(text)
+        closing = set(_TAX_CLOSING_YEAR.findall(text))
+        if len(intent.periods) == 1 and ("số dư cuối kỳ" in text or "số dư cuối năm" in text):
+            closing.add(str(intent.periods[0].year))
+        if any((year not in closing) if year else len(closing) != 1 for year in during):
+            return None
     return _plan(intent)

@@ -188,6 +188,9 @@ class TestLookalikeItemNamesRefuse:
             "Số dư khoản mục Dự thu cổ tức, lợi nhuận được chia của công ty mẹ Tập đoàn Bảo Việt "
             "đến ngày 31 tháng 12 năm 2025 là bao nhiêu trăm tỷ đồng?",
             "Tiền thu lãi cho vay, cổ tức và lợi nhuận được chia của FPT năm 2024",
+            "Lợi nhuận đã trả cho chủ sở hữu của FPT năm 2024 là bao nhiêu?",
+            "Lợi nhuận chia cho cổ đông của FPT năm 2024 là bao nhiêu?",
+            "Lợi nhuận từ công ty liên kết của FPT năm 2024 là bao nhiêu?",
             "Lợi nhuận chưa thực hiện của FPT năm 2024",
             "Doanh thu nhận trước của FPT năm 2024",
             "Quỹ khác thuộc vốn chủ sở hữu của FPT năm 2024",

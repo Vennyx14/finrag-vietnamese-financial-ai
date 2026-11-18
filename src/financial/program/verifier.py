@@ -1,6 +1,7 @@
 """Generic program verifier. It recomputes with its own arithmetic and re-reads the question."""
 
 import math
+from pathlib import Path
 import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -8,6 +9,7 @@ from src.financial.metrics import _DEFAULT_METRICS
 from src.financial.program.catalog import LINE_ITEMS
 from src.financial.program.executor import lookup_value
 from src.financial.program.models import SELECTION_OPERATIONS, Program, ProgramStep
+from src.financial.program.planner import PERIOD_REGEX
 from src.financial.result import FinancialResult
 from src.financial.verification import (
     CheckSeverity,
@@ -17,6 +19,7 @@ from src.financial.verification import (
     VerificationResult,
     VerificationStatus,
 )
+from src.ingestion.loader import build_table_id, read_report_file, split_into_pages
 from src.pipeline.query import extract_all_tickers, extract_fiscal_years
 from src.retrieval.ranking import RetrievalResult
 
@@ -77,27 +80,35 @@ def _lookups_under(program: Program, step_id: str) -> List[ProgramStep]:
     return [lookup for operand in step.operands for lookup in _lookups_under(program, operand)]
 
 
-def _label_fits(label: str, lookup: ProgramStep) -> bool:
-    """A company label names the lookup's company; a year label its year (or, for an
-    opening balance read from the year before, the next year)."""
+def _label_fits(label: str, lookup: ProgramStep, opening_years: set[int]) -> bool:
+    """A company label names the lookup's company; a year label names its balance date."""
     if label.isdigit():
-        return lookup.year is not None and int(label) in (lookup.year, lookup.year + 1)
+        year = int(label)
+        # An explicitly requested opening balance carries over the prior year's closing balance.
+        return lookup.year == year or (year in opening_years and lookup.year == year - 1)
     return lookup.ticker == label
 
 
 def _check_selection_question(
-    step: ProgramStep, program: Program, question: str, checks: List[VerificationCheck], errors: List[str]
+    step: ProgramStep, program: Program, question: str, opening_years: set[int],
+    checks: List[VerificationCheck], errors: List[str],
 ) -> None:
     """Re-read the question for the direction, and tie each label to the facts under its operand."""
     text = re.sub(r"\s+", " ", question.lower())
     higher, lower = bool(_ASKS_HIGHER.search(text)), bool(_ASKS_LOWER.search(text))
-    if higher == lower:
+    if higher and lower:
+        _check(
+            "program_selection_direction", False,
+            "Câu hỏi yêu cầu cả giá trị cao hơn và thấp hơn, nhưng phép tính chỉ chọn một chiều.",
+            checks, errors,
+        )
+    elif not higher and not lower:
         checks.append(
             VerificationCheck(
                 check_name="program_selection_direction",
                 status=CheckStatus.NOT_RUN,
                 severity=CheckSeverity.CRITICAL,
-                message="The question names no single direction (higher or lower); the choice of "
+                message="The question names no direction (higher or lower); the choice of "
                 f"{step.op} is not checked against it.",
             )
         )
@@ -112,7 +123,7 @@ def _check_selection_question(
     mismatched = [
         label
         for operand, label in zip(step.operands, step.labels)
-        if not all(_label_fits(label, lookup) for lookup in _lookups_under(program, operand))
+        if not all(_label_fits(label, lookup, opening_years) for lookup in _lookups_under(program, operand))
     ]
     _check(
         "program_selection_label_facts",
@@ -197,10 +208,10 @@ def _check_fact_item(step: ProgramStep, fact: RetrievalResult, checks: List[Veri
 TOTAL_RESOURCES_ITEM = "total_liabilities_and_equity"
 TOTAL_RESOURCES_IDENTITY_CODES = ("270", "300", "400", "429", "439")
 TOTAL_RESOURCES_LINE_CODE = next(line.line_code for line in LINE_ITEMS if line.name == TOTAL_RESOURCES_ITEM)
-# On the face of a statement the identities hold to the report's rounding: within two units
-# of the stated scale in 1,253 of 1,266 checked balance sheets (2026-11-14). A gap above that
-# but within the base path's identity tolerance (1e-4) is a small misread somewhere on the
-# page: shown as a WARNING. A larger gap is a FAIL.
+_MINORITY_INTEREST_SECTION = re.compile(r"^\s*[a-e]\s*[.\-–—:]\s*lợi ích\b", re.IGNORECASE)
+_MINORITY_INTEREST_FORMULA = re.compile(r"\b300\s*\+\s*400\s*\+\s*(429|439)\b")
+# Legacy tolerances apply when the two references are missing or disagree. When they
+# corroborate each other, the owner requires 440 to agree to one report unit (K52c).
 IDENTITY_ROUNDING_UNITS = 2
 IDENTITY_RELATIVE_TOLERANCE = 1e-4
 IDENTITY_SMALL_GAP_WARNING = (
@@ -233,11 +244,9 @@ def _check_total_resources(
 ) -> None:
     """Check a line-440 fact against 300 + 400 and 270 of its own balance sheet.
 
-    Each identity passes (within rounding), has a small gap (WARNING) or fails. Both failing
-    (or the only one that can run failing) rejects the answer. When the other one holds at
-    least within the small gap, 440 agrees with independently printed lines and the failure
-    points at a misread of another line, so it is a WARNING. Neither runnable: NOT_RUN and a
-    WARNING, never a PASS (principle 20).
+    Two agreeing references rule out the small-gap warning for a misread of 440.
+    Without that corroboration, keep the existing treatment for a missing or discrepant
+    reference. If neither can run, report NOT_RUN and a WARNING (principle 20).
     """
     if step.item != TOTAL_RESOURCES_ITEM:
         return
@@ -252,26 +261,31 @@ def _check_total_resources(
     ]
     values = {code: _identity_value(same_sheet, code) for code in TOTAL_RESOURCES_IDENTITY_CODES}
     total = fact.normalized_value
-    rounding = max(IDENTITY_ROUNDING_UNITS * (fact.unit_scale or 1.0), 1.0)
-    small_gap = max(abs(total) * IDENTITY_RELATIVE_TOLERANCE, rounding)
-
-    def grade(gap: float) -> str:
-        return "pass" if gap <= rounding else "small" if gap <= small_gap else "fail"
-
     head = f"Mã số 440 của {fact.ticker} {fact.year} ({fact.fact_id}) là {total:,.0f}; "
-    results = {}  # identity name -> (grade, message)
+    references = {}  # identity name -> (reference value, message)
     if values["300"] is not None and values["400"] is not None:
-        base = values["300"] + values["400"]
-        sums = {"300 + 400": base}
-        sums.update({f"300 + 400 + {code}": base + values[code] for code in ("429", "439") if values[code] is not None})
-        results["300_400"] = (
-            grade(min(abs(total - expected) for expected in sums.values())),
-            head + "của cùng bảng: " + "; ".join(f"{name} = {expected:,.0f}" for name, expected in sums.items()) + ".",
-        )
+        formula = "300 + 400"
+        expected = values["300"] + values["400"]
+        printed_formula = _MINORITY_INTEREST_FORMULA.search(fact.original_label)
+        outside_equity = {
+            other.line_code for other in same_sheet
+            if other.line_code in ("429", "439") and other.table_id == fact.table_id
+            and _MINORITY_INTEREST_SECTION.search(other.original_label)
+        }
+        if printed_formula:
+            outside_equity = {printed_formula.group(1)}
+        if len(outside_equity) <= 1:
+            code = next(iter(outside_equity), None)
+            extra = values[code] if code else 0.0
+            if extra is not None:
+                if code:
+                    formula += f" + {code}"
+                expected += extra
+                references["300_400"] = (expected, head + f"của cùng bảng: {formula} = {expected:,.0f}.")
     if values["270"] is not None:
-        results["270"] = (grade(abs(total - values["270"])), head + f"Mã số 270 của cùng bảng là {values['270']:,.0f}.")
+        references["270"] = (values["270"], head + f"Mã số 270 của cùng bảng là {values['270']:,.0f}.")
 
-    if not results:
+    if not references:
         checks.append(
             VerificationCheck(
                 check_name=f"program_identity_440_{step.step_id}",
@@ -283,6 +297,19 @@ def _check_total_resources(
         if IDENTITY_NOT_RUN_WARNING not in warnings:
             warnings.append(IDENTITY_NOT_RUN_WARNING)
         return
+
+    report_unit = max(fact.unit_scale, 1.0)
+    if len(references) == 2 and abs(references["300_400"][0] - references["270"][0]) <= report_unit:
+        rounding = small_gap = report_unit
+    else:
+        rounding = IDENTITY_ROUNDING_UNITS * report_unit
+        small_gap = max(abs(total) * IDENTITY_RELATIVE_TOLERANCE, rounding)
+
+    def grade(reference: float) -> str:
+        gap = abs(total - reference)
+        return "pass" if gap <= rounding else "small" if gap <= small_gap else "fail"
+
+    results = {name: (grade(reference), message) for name, (reference, message) in references.items()}
     corroborated = any(result != "fail" for result, _ in results.values())
     for name in ("300_400", "270"):
         check_name = f"program_identity_440_{name}_{step.step_id}"
@@ -310,6 +337,130 @@ def _check_total_resources(
             warnings.append(note)
 
 
+# The signed children of each Circular 200 subtotal must be printed in full.
+BALANCE_SUBTOTAL_IDENTITIES = {
+    code: identity
+    for codes, identity in (
+        (("136",), ("130", "131", "132", "133", "134", "135", "136", "137", "139")),
+        (("151",), ("150", "151", "152", "153", "154", "155")),
+        (("212",), ("210", "211", "212", "213", "214", "215", "216", "219")),
+        (("230",), ("230", "231", "232")),
+        (("242",), ("240", "241", "242")),
+        (("250", "251", "252"), ("250", "251", "252", "253", "254", "255")),
+        (("261", "262", "269"), ("260", "261", "262", "263", "268", "269")),
+        (("313", "322"), ("310", *(str(code) for code in range(311, 325)))),
+    )
+    for code in codes
+}
+_REPORT_DIRECTORY = Path("data/external/ViFinQA/financial_statements")
+_REPORT_ROOT = Path(__file__).resolve().parents[3] / _REPORT_DIRECTORY
+_CIRCULAR_200_FORM = re.compile(
+    r"(?<![A-Z0-9])B\s*0\s*1\s*[-–—−]\s*DN\b(?P<consolidated>\s*/\s*HN\b)?", re.IGNORECASE
+)
+_OTHER_BALANCE_LAYOUT = re.compile(
+    r"\b(?:133/2016|15/2006|48/2006|334/2016|210/2014)\b|\bB\s*0\s*1\s*[ab]\s*[-–—−]\s*DNN\b",
+    re.IGNORECASE,
+)
+_FACT_CELL = re.compile(r"_r(\d+)_c(\d+)$")
+
+
+def _is_circular_200_table(fact: RetrievalResult) -> bool:
+    doc = fact.document_id
+    if (
+        not doc or fact.report_year is None
+        or not all(re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in (doc, fact.ticker))
+        or fact.table_id != build_table_id(doc, fact.page, 0)
+        or fact.statement_scope not in {"separate", "consolidated"}
+    ):
+        return False
+    suffix = Path(fact.ticker) / str(fact.report_year) / doc / f"{doc}_extracted.txt"
+    if Path(fact.source_path) != _REPORT_DIRECTORY / suffix:
+        return False
+    try:
+        root = _REPORT_ROOT.resolve()
+        path = (root / suffix).resolve()
+        if not path.is_relative_to(root):
+            return False
+        pages = split_into_pages(read_report_file(path))
+    except OSError:
+        return False
+    source_pages = [text for page, text in pages if page == fact.page]
+    if len(source_pages) != 1:
+        return False
+    # A declaration before the first table ties the form to this page's first table.
+    parts = re.split(r"<table\b", source_pages[0], maxsplit=1, flags=re.IGNORECASE)
+    header = parts[0]
+    form = _CIRCULAR_200_FORM.search(header)
+    return bool(
+        len(parts) == 2 and form and re.search(r"\b200/2014\b", header) and not _OTHER_BALANCE_LAYOUT.search(header)
+        and bool(form.group("consolidated")) == (fact.statement_scope == "consolidated")
+    )
+
+
+def _check_balance_subtotal(
+    step: ProgramStep,
+    fact: RetrievalResult,
+    identity_facts: Sequence[RetrievalResult],
+    checks: List[VerificationCheck],
+    errors: List[str],
+    warnings: List[str],
+) -> None:
+    identity = BALANCE_SUBTOTAL_IDENTITIES.get(fact.line_code)
+    if identity is None:
+        return
+    parent, *children = identity
+    check_name = f"program_balance_identity_{parent}_{step.step_id}"
+    if not _is_circular_200_table(fact):
+        checks.append(VerificationCheck(
+            check_name=check_name, status=CheckStatus.NOT_RUN, severity=CheckSeverity.INFO,
+            message=f"Chưa xác định được bảng của Mã số {fact.line_code} theo mẫu Thông tư 200.",
+        ))
+        return
+
+    # The suffix records the actual OCR column. A fiscal year can label columns with different roles.
+    matches = {code: {} for code in identity}
+    anchor_cell = _FACT_CELL.search(fact.fact_id)
+    for other in (fact, *identity_facts):
+        cell = _FACT_CELL.search(other.fact_id)
+        if (
+            other.line_code in matches and other.document_id == fact.document_id
+            and other.source_path == fact.source_path and other.table_id == fact.table_id
+            and other.page == fact.page and other.year == fact.year
+            and other.statement_scope == fact.statement_scope and other.period_label == fact.period_label
+            and anchor_cell and cell and cell.group(2) == anchor_cell.group(2)
+        ):
+            matches[other.line_code][other.fact_id] = (int(cell.group(1)), other)
+    rows = [next(iter(found.values())) for found in matches.values() if len(found) == 1]
+    row_numbers = [number for number, _ in rows]
+    if (
+        len(rows) != len(identity) or row_numbers != sorted(set(row_numbers)) or not fact.period_label
+        or not all(
+            not entry.quality_flag and entry.currency == "VND" and entry.unit_status != "unknown"
+            and math.isfinite(entry.normalized_value) and 0 < entry.unit_scale == fact.unit_scale
+            for _, entry in rows
+        )
+    ):
+        message = (
+            f"Chưa đối chiếu được Mã số {parent} vì thiếu dòng hoặc có dòng không xác định được "
+            "trong cùng bảng, cột, kỳ và đơn vị của báo cáo."
+        )
+        checks.append(VerificationCheck(
+            check_name=check_name, status=CheckStatus.NOT_RUN, severity=CheckSeverity.WARNING, message=message,
+        ))
+        if message not in warnings:
+            warnings.append(message)
+        return
+
+    subtotal = rows[0][1].normalized_value
+    expected = math.fsum(entry.normalized_value for _, entry in rows[1:])
+    formula = " + ".join(children)
+    _check(
+        check_name, abs(subtotal - expected) <= fact.unit_scale,
+        f"Mã số {parent} = {subtotal:,.0f}, tổng {formula} = {expected:,.0f} trong cùng cột của bảng.",
+        checks, errors,
+    )
+
+
 def _check(name: str, passed: bool, message: str, checks: List[VerificationCheck], errors: List[str]) -> None:
     checks.append(
         VerificationCheck(
@@ -335,8 +486,8 @@ def verify_program(
 
     ``extra_checks`` are checks made elsewhere, for example of an LLM plan against the
     question (layer 3). A FAIL among them rejects the answer like any other critical check.
-    ``identity_facts`` are lines of the balance sheets that hold a line-440 input
-    (TOTAL_RESOURCES_IDENTITY_CODES); without them the 440 identities are NOT_RUN.
+    ``identity_facts`` are reference lines of the balance sheets that hold a line-440
+    or Circular 200 subtotal input.
     """
     checks: List[VerificationCheck] = []
     errors: List[str] = []
@@ -361,6 +512,7 @@ def verify_program(
         )
         _check_fact_item(step, fact, checks, errors)
         _check_total_resources(step, fact, identity_facts or (), checks, errors, warnings)
+        _check_balance_subtotal(step, fact, identity_facts or (), checks, errors, warnings)
         _check(
             f"program_provenance_{step.step_id}",
             bool(fact.source_path) and fact.page >= 1 and bool(fact.row_id),
@@ -380,9 +532,14 @@ def verify_program(
             checks, errors,
         )
         _check_selection(program, result, values, checks, errors)
+    opening_years = {
+        int(match.group("open_year"))
+        for match in PERIOD_REGEX.finditer(re.sub(r"\s+", " ", question.lower()))
+        if match.group("opening")
+    }
     final = program.step(program.final_step_id)
     if final.op in SELECTION_OPERATIONS:
-        _check_selection_question(final, program, question, checks, errors)
+        _check_selection_question(final, program, question, opening_years, checks, errors)
 
     # Independent re-read of the question, not of the program it produced.
     asked_tickers = set(extract_all_tickers(question))
@@ -394,7 +551,8 @@ def verify_program(
         checks, errors,
     )
     asked_years = set(extract_fiscal_years(question))
-    planned_years = {step.year for step in lookups} | {step.year + 1 for step in lookups}
+    lookup_years = {step.year for step in lookups}
+    planned_years = lookup_years | {year for year in opening_years if year - 1 in lookup_years}
     _check(
         "program_question_years",
         asked_years <= planned_years,

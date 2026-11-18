@@ -81,6 +81,43 @@ def checks_by_name(response):
 
 
 class TestLayerOrder:
+    @pytest.mark.parametrize(
+        "question, reason",
+        [
+            ("Dự báo doanh thu ZQX năm 2024", "Dự báo"),
+            ("Dự đoán lợi nhuận sau thuế ZQX năm 2024", "Dự báo"),
+            ("ZQX năm 2024 sẽ có doanh thu thuần bao nhiêu?", "Dự báo"),
+            ("Dự báo nợ phải trả của ZQX năm 2024", "Dự báo"),
+            ("Nên mua cổ phiếu ZQX dựa vào ROE năm 2024 không?", "Khuyến nghị đầu tư"),
+            ("Có nên bán cổ phiếu ZQX dựa vào doanh thu năm 2024 không?", "Khuyến nghị đầu tư"),
+            ("Nên nắm giữ cổ phiếu ZQX dựa vào doanh thu năm 2024 không?", "Khuyến nghị đầu tư"),
+            ("Có nên tiếp tục nắm giữ cổ phiếu ZQX dựa vào ROE năm 2024 không?", "Khuyến nghị đầu tư"),
+            ("Định giá cổ phiếu ZQX dựa vào nợ phải trả năm 2024", "Định giá"),
+        ],
+    )
+    def test_out_of_scope_requests_end_before_the_planners(self, facts_path, question, reason):
+        app, provider = make_app(facts_path)
+        response = app.ask(question)
+        assert response.status == ResponseStatus.ERROR
+        assert response.error_category == ErrorCategory.USER_INPUT_ERROR
+        assert response.resolution.status == "unsupported"
+        assert reason in response.error_message
+        assert response.calculation is None and not response.evidence
+        assert response.planner is None and provider.calls == []
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Doanh thu thuần ZQX đã ghi nhận năm 2024 là bao nhiêu?",
+            "Doanh thu thuần ZQX năm 2024 theo báo cáo thực hiện kế hoạch là bao nhiêu?",
+        ],
+    )
+    def test_reported_figures_stay_in_scope(self, facts_path, question):
+        app, provider = make_app(facts_path)
+        response = app.ask(question)
+        assert response.calculation.value == 500_000_000_000
+        assert provider.calls == []
+
     def test_layer_3_is_off_unless_a_planner_is_given(self, facts_path):
         response = FinRAGApplication(parquet_path=facts_path).ask(QR)
         assert response.status == ResponseStatus.ERROR
@@ -103,6 +140,14 @@ class TestLayerOrder:
 
 
 class TestValidProgram:
+    @pytest.mark.parametrize("unit", ["", " tỷ đồng"])
+    def test_selection_cannot_drop_the_requested_difference(self, unit):
+        question = f"Công ty nào có doanh thu thuần cao hơn năm 2024 giữa FPT và HPG, và cao hơn bao nhiêu{unit}?"
+        selection = plan("argmax", ["net_revenue"], ["FPT", "HPG"], [(2024, "end")])
+        assert gate_reason(question) is None
+        checks = {check.check_name: check.status.value for check in check_plan(selection, question)}
+        assert checks["llm_plan_formula_cue"] == "FAIL"
+
     def test_ratio_of_two_lines(self, facts_path):
         app, provider = make_app(facts_path, RATIO_PLAN)
         response = app.ask(QR)

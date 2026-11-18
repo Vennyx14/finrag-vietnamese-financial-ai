@@ -8,6 +8,7 @@ enforces negative qualifier checks.
 
 from enum import Enum
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -27,6 +28,29 @@ MULTI_ENTITY_INDICATORS = [
     "giữa các", "doanh nghiệp có", "công ty nào", "danh sách các",
     "các doanh nghiệp",
 ]
+
+# These intents remain unsupported even when a reported metric appears in the question.
+OUT_OF_SCOPE_REQUESTS = (
+    (
+        re.compile(r"\b(?:dự báo|dự đoán|dự phóng|dự kiến|ước tính(?! kế toán\b)|sẽ)\b"),
+        "Dự báo và ước tính kết quả tài chính nằm ngoài phạm vi hỗ trợ.",
+    ),
+    (
+        re.compile(r"\b(?:nên (?:tiếp tục )?(?:mua|bán|nắm giữ|giữ|đầu tư)|khuyến nghị|tư vấn đầu tư)\b"),
+        "Khuyến nghị đầu tư hoặc mua, bán, nắm giữ cổ phiếu nằm ngoài phạm vi hỗ trợ.",
+    ),
+    (
+        re.compile(r"\b(?:định giá(?! lại\b)|giá (?:hợp lý|mục tiêu)(?: của)? cổ phiếu)\b"),
+        "Định giá cổ phiếu nằm ngoài phạm vi hỗ trợ.",
+    ),
+)
+
+_COMPARISON = r"(?:(?:cao|thấp|lớn|nhỏ|nhiều|ít|bé|kém) hơn|trên|dưới|bằng|vượt(?: quá)?|ít nhất|tối thiểu|tối đa|không quá)"
+THRESHOLD_COMPARISON = re.compile(
+    rf"(?:\b{_COMPARISON}\s+|[<>]=?\s*|[≤≥]\s*)(?:mức\s+)?[+-]?\d+(?:[.,]\d+)*"
+    r"(?=\s*(?:%|(?:tỷ|tỉ|triệu|nghìn|ngàn|đồng|vnd|lần|phần trăm|không)\b|[?!.]*$))"
+)
+YES_NO_COMPARISON = re.compile(rf"\bcó\b.*\b{_COMPARISON}\b.*\bkhông[?!. ]*$")
 
 
 class ResolutionStatus(str, Enum):
@@ -52,6 +76,7 @@ class ResolutionResult(BaseModel):
     statement_scope: str = "consolidated"
     reason: Optional[str] = None
     actionable_guidance: Optional[str] = None
+    is_terminal_refusal: bool = False
     assumptions: List[str] = Field(default_factory=list)
     raw_query: str = ""
 
@@ -87,6 +112,9 @@ _CATALOG_PHRASES = phrase_table()
 _OTHER_ITEM_NAMES = frozenset(item.name for item in LINE_ITEMS) | frozenset(COMPOSITE_ITEMS)
 LOOKALIKE_ITEM_NAMES = (
     "lợi nhuận được chia",       # dividends and profit shares received or receivable
+    "lợi nhuận đã trả cho chủ sở hữu",
+    "lợi nhuận chia cho cổ đông",
+    "lợi nhuận từ công ty liên kết",
     "lợi nhuận chưa thực hiện",  # unrealised profit
     "doanh thu nhận trước",      # revenue received in advance
     "thuộc vốn chủ sở hữu",      # "Quỹ khác thuộc vốn chủ sở hữu"
@@ -135,6 +163,23 @@ def resolve_query(
 
     text = raw_question.strip()
     text_lower = text.lower()
+
+    intent_text = " ".join(unicodedata.normalize("NFC", text_lower).split())
+    for pattern, reason in OUT_OF_SCOPE_REQUESTS:
+        if pattern.search(intent_text):
+            return ResolutionResult(
+                status=ResolutionStatus.UNSUPPORTED,
+                reason=reason,
+                is_terminal_refusal=True,
+                raw_query=text,
+            )
+    if THRESHOLD_COMPARISON.search(intent_text) or YES_NO_COMPARISON.search(intent_text):
+        return ResolutionResult(
+            status=ResolutionStatus.UNSUPPORTED,
+            reason="FinRAG chưa hỗ trợ câu hỏi so sánh có/không hoặc so sánh với một ngưỡng.",
+            is_terminal_refusal=True,
+            raw_query=text,
+        )
 
     # 1. Entity extraction & Multi-company detection
     tickers = extract_all_tickers(text)
