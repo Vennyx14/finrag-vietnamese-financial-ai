@@ -20,6 +20,9 @@ from src.financial.program.verifier import verify_program
 
 PARQUET_PATH = Path(__file__).resolve().parent.parent / "data" / "processed" / "financial_facts.parquet"
 
+YEAR_SELECTION = "Năm nào ZQX có doanh thu thuần cao nhất trong các năm 2023, 2024?"
+BOTH_DIRECTIONS = YEAR_SELECTION.replace("cao nhất", "cao nhất và thấp nhất")
+
 
 def _row(ticker, row, line_code, label, value, unit):
     doc = f"{ticker}_financial_statements_2024_consolidated"
@@ -42,6 +45,57 @@ def _row(ticker, row, line_code, label, value, unit):
         "source_path": f"data/external/synthetic/{ticker}/2024/{doc}/{doc}_extracted.txt",
         "period_label": "Số cuối năm",
     }
+
+
+def test_both_directions_are_refused_by_template(app):
+    assert app.ask(BOTH_DIRECTIONS).status == ResponseStatus.ERROR
+
+
+def test_ratio_request_with_both_directions_is_refused(app):
+    question = "Tỷ lệ nợ phải trả trên tổng tài sản cao nhất và thấp nhất của ZQX năm 2024"
+    assert app.ask(question).status == ResponseStatus.ERROR
+
+
+def test_verifier_fails_if_selection_answering_both_directions_chooses_one(app):
+    program = plan_question(YEAR_SELECTION)
+    result = app.program_executor.run(program)
+    verification = verify_program(program, result, BOTH_DIRECTIONS)
+    checks = {check.check_name: check.status.value for check in verification.checks}
+    assert checks["program_selection_direction"] == "FAIL"
+
+
+def test_verifier_rejects_a_closing_year_shifted_by_one(app):
+    program = plan_question(YEAR_SELECTION)
+    final = program.steps[-1].model_copy(update={"labels": ["2024", "2025"]})
+    shifted = program.model_copy(update={"steps": [*program.steps[:-1], final]})
+    verification = verify_program(shifted, app.program_executor.run(shifted), YEAR_SELECTION)
+    checks = {check.check_name: check.status.value for check in verification.checks}
+    assert checks["program_selection_label_facts"] == "FAIL"
+
+
+@pytest.mark.parametrize("periods", ["đầu năm 2024 và đầu năm 2025", "tại ngày 01/01/2024 và 01/01/2025"])
+def test_opening_years_use_the_previous_closing_fact(app, periods):
+    response = app.ask(f"Năm nào ZQX có tổng tài sản cao nhất {periods}?")
+    checks = {check.name: check.status for check in response.verification.checks}
+    assert checks["program_selection_label_facts"] == "PASS"
+    assert checks["program_question_years"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Doanh thu thuần ZQX năm 2024 có lớn hơn 50.000 tỷ không?",
+        "Doanh thu thuần ZQX năm 2024 có dưới 2024 tỷ không?",
+        "Doanh thu thuần ZQX năm 2024 trên 50.000 tỷ không?",
+        "Doanh thu thuần ZQX năm 2024 > 50.000 tỷ không?",
+    ],
+)
+def test_numeric_yes_no_comparisons_are_refused(app, question):
+    response = app.ask(question)
+    assert response.status == ResponseStatus.ERROR
+    assert response.error_category == ErrorCategory.USER_INPUT_ERROR
+    assert response.resolution.status == "unsupported"
+    assert "ngưỡng" in response.error_message
 
 
 @pytest.fixture(scope="module")

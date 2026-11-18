@@ -37,6 +37,7 @@ from src.financial.program.llm_planner import LLMPlanner, LLMPlanOutcome
 from src.financial.program.models import Program
 from src.financial.program.planner import names_stated_period, plan_question
 from src.financial.program.verifier import (
+    BALANCE_SUBTOTAL_IDENTITIES,
     TOTAL_RESOURCES_IDENTITY_CODES,
     TOTAL_RESOURCES_LINE_CODE,
     verify_program,
@@ -178,7 +179,7 @@ class FinRAGApplication:
         return supporting
 
     def _same_period_facts(
-        self, anchor: RetrievalResult, line_code: str, exclude_ids: Set[str]
+        self, anchor: RetrievalResult, line_code: str, exclude_ids: Set[str], *, match_statement_type: bool = True
     ) -> List[RetrievalResult]:
         """Closing-balance facts of one line for the anchor's company, year, scope and statement."""
         query = FinancialQuery(
@@ -191,28 +192,31 @@ class FinRAGApplication:
             fact
             for fact in self.retriever.retrieve(query, top_k=50)
             if fact.fact_id not in exclude_ids
-            and fact.statement_type == anchor.statement_type
+            and (not match_statement_type or fact.statement_type == anchor.statement_type)
             and not is_opening_period_label(fact.period_label)
         ]
 
     def _collect_identity_facts(self, res: FinancialResult) -> List[RetrievalResult]:
-        """Lines of the balance sheet that holds each line-440 input, for the program verifier.
+        """Lines from the source balance sheets for the program verifier.
 
-        Only the same report and column as the input are kept; the verifier decides
-        whether a line has one value. These facts never feed the answer.
+        Subtotals are matched within one table. The verifier checks the exact column and layout.
         """
         if self.retriever is None:
             return []
         input_ids = {inp.fact_id for inp in res.inputs}
         facts: List[RetrievalResult] = []
         for inp in res.inputs:
-            if inp.line_code != TOTAL_RESOURCES_LINE_CODE:
-                continue
-            for line_code in TOTAL_RESOURCES_IDENTITY_CODES:
+            is_total = inp.line_code == TOTAL_RESOURCES_LINE_CODE
+            reference_codes = (
+                TOTAL_RESOURCES_IDENTITY_CODES if is_total else BALANCE_SUBTOTAL_IDENTITIES.get(inp.line_code, ())
+            )
+            exclude_ids = input_ids if is_total else {inp.fact_id}
+            for line_code in reference_codes:
                 facts.extend(
                     fact
-                    for fact in self._same_period_facts(inp, line_code, input_ids)
+                    for fact in self._same_period_facts(inp, line_code, exclude_ids, match_statement_type=is_total)
                     if fact.document_id == inp.document_id and fact.is_comparative == inp.is_comparative
+                    and (is_total or fact.table_id == inp.table_id)
                 )
         return facts
 
@@ -251,6 +255,9 @@ class FinRAGApplication:
             actionable_guidance=resolution_res.actionable_guidance,
             assumptions=resolution_res.assumptions,
         )
+
+        if resolution_res.is_terminal_refusal:
+            return self._refusal(raw_query, resolution_res, resolution_dto, t0)
 
         program = None
         needs_program = not resolution_res.is_resolved or names_stated_period(clean_query)
@@ -698,6 +705,12 @@ class FinRAGApplication:
                 "Chỉ tiêu tài chính chưa được hỗ trợ hoặc không nhận diện được. FinRAG MVP hỗ trợ: Doanh thu thuần, Lợi nhuận sau thuế, Tổng tài sản, Vốn chủ sở hữu, Biên lợi nhuận ròng, ROA, ROE, Tăng trưởng doanh thu.",
             )
         elif "no facts retrieved" in err_lower or "no candidate fact satisfied validation rules" in err_lower:
+            if "'investments_in_associates_labelled'" in err_lower:
+                return (
+                    ErrorCategory.DATA_NOT_FOUND,
+                    "Không tìm thấy số liệu ở Mã số 252 có nhãn ghi đầu tư vào công ty liên kết "
+                    "trong báo cáo đã xử lý.",
+                )
             return (
                 ErrorCategory.DATA_NOT_FOUND,
                 f"Không tìm thấy số liệu trong báo cáo tài chính đã xử lý: {raw_err}.",

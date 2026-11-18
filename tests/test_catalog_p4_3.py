@@ -28,6 +28,7 @@ from src.financial.program.catalog import (
 from src.financial.program.grounding import gate_reason
 from src.financial.program.llm_planner import SYSTEM_PROMPT
 from src.financial.program.planner import plan_question
+from src.financial.program import verifier as program_verifier
 from src.financial.program.verifier import expected_line
 from src.financial.resolution import LOOKALIKE_ITEM_NAMES, resolve_query
 
@@ -239,6 +240,7 @@ def app(tmp_path_factory):
             _row("ZQR", 1, "270", "TỔNG CỘNG TÀI SẢN", 880_000_000_000),
             _row("ZQR", 2, "300", "C. NỢ PHẢI TRẢ", 380_000_000_000),
             _row("ZQR", 3, "400", "D. VỐN CHỦ SỞ HỮU", 500_000_000_000),
+            _row("ZQR", 4, "429", "8. Lợi ích cổ đông không kiểm soát", 50_000_000_000),
             # ZQR 2023 is consistent: 800bn = 300bn + 500bn.
             _row("ZQR", 0, "440", "TỔNG CỘNG NGUỒN VỐN", 800_000_000_000, year=2023),
             _row("ZQR", 1, "270", "TỔNG CỘNG TÀI SẢN", 800_000_000_000, year=2023),
@@ -246,6 +248,10 @@ def app(tmp_path_factory):
             _row("ZQR", 3, "400", "D. VỐN CHỦ SỞ HỮU", 500_000_000_000, year=2023),
             # ZQS: line 440 with no other line of its balance sheet.
             _row("ZQS", 0, "440", "TỔNG CỘNG NGUỒN VỐN", 700_000_000_000),
+            _row("ZQH", 0, "440", "TỔNG CỘNG NGUỒN VỐN (440 = 300 + 400 + 429)", 700_000_000_000),
+            _row("ZQH", 1, "270", "TỔNG CỘNG TÀI SẢN", 700_000_000_000),
+            _row("ZQH", 2, "300", "A. NỢ PHẢI TRẢ", 400_000_000_000),
+            _row("ZQH", 3, "400", "B. VỐN CHỦ SỞ HỮU", 200_000_000_000),
             # ZQU, an older layout: minority interest (439) sits outside equity (400).
             _row("ZQU", 0, "440", "TỔNG CỘNG NGUỒN VỐN", 1_000_000_000_000),
             _row("ZQU", 1, "270", "TỔNG CỘNG TÀI SẢN", 1_000_000_000_000),
@@ -276,6 +282,7 @@ def app(tmp_path_factory):
             _row("ZQO", 2, "250", "V. Tài sản dài hạn khác", 8_000_000_000),
             # Line 252 holding joint ventures only.
             _row("ZQO", 3, "252", "1. Đầu tư vào công ty liên doanh", 10_000_000_000),
+            _row("ZQO", 4, "313", "Thuế và các khoản phải nộp Nhà nước", 12_000_000_000),
         ]
     )
     path = tmp_path_factory.mktemp("p4_3") / "facts.parquet"
@@ -288,6 +295,29 @@ def answered(response):
 
 
 class TestThroughAsk:
+    def test_tax_payable_allows_an_explicit_closing_balance_with_year_elsewhere(self, app):
+        response = app.ask("Trong năm 2024, số dư cuối năm của thuế phải nộp Nhà nước của ZQO là bao nhiêu?")
+        assert response.calculation.value == 12_000_000_000
+
+    @pytest.mark.parametrize(
+        "period, refused",
+        [
+            ("trong năm 2024", True),
+            ("trong năm tài chính 2024", True),
+            ("cuối năm 2024", False),
+            ("tại ngày 31/12/2024", False),
+            ("cuối năm 2024 trong năm 2024", False),
+        ],
+    )
+    def test_tax_payable_refuses_flow_wording_but_reads_closing_balance(self, app, period, refused):
+        response = app.ask(f"Số thuế phải nộp Nhà nước của ZQO {period} là bao nhiêu?")
+        if refused:
+            assert response.status == ResponseStatus.ERROR
+            assert response.error_category == ErrorCategory.USER_INPUT_ERROR
+        else:
+            assert response.calculation.value == 12_000_000_000
+            assert [fact.line_code for fact in response.evidence] == ["313"]
+
     def test_investment_property(self, app):
         response = app.ask("Bất động sản đầu tư của ZQP cuối năm 2024 là bao nhiêu tỷ đồng?")
         assert response.status == ResponseStatus.SUCCESS
@@ -397,7 +427,81 @@ def check_status(response, prefix):
     return {check.name: check.status for check in response.verification.checks if check.name.startswith(prefix)}
 
 
+class TestBalanceSubtotalIdentity:
+    @pytest.mark.parametrize(
+        "case, expected",
+        [
+            ("balanced", "PASS"),
+            ("one_rounding_unit", "PASS"),
+            ("larger_gap", "FAIL"),
+            ("missing_child", "NOT_RUN"),
+            ("other_column", "NOT_RUN"),
+            ("other_period_header", "NOT_RUN"),
+            ("other_layout", "NOT_RUN"),
+        ],
+    )
+    def test_property_subtotal_uses_only_its_own_circular_200_column(self, tmp_path, monkeypatch, case, expected):
+        rows = [
+            _row("ZQI", 0, "230", "III. Bất động sản đầu tư", 1000, "triệu VND"),
+            _row("ZQI", 1, "231", "1. Nguyên giá", 1200, "triệu VND"),
+            _row("ZQI", 2, "232", "2. Giá trị hao mòn lũy kế", -200, "triệu VND"),
+        ]
+        if case == "one_rounding_unit":
+            rows[0]["value"] += 1
+        if case == "larger_gap":
+            rows[0]["value"] += 2
+        if case == "missing_child":
+            rows.pop()
+        if case == "other_column":
+            rows[-1]["fact_id"] = rows[-1]["fact_id"].removesuffix("_c1") + "_c2"
+        if case == "other_period_header":
+            rows[-1]["period_label"] = "Tại ngày 31/12/2023"
+        doc = rows[0]["document_id"]
+        relative = Path("data/external/ViFinQA/financial_statements") / "ZQI" / "2024" / doc / f"{doc}_extracted.txt"
+        source = tmp_path / relative
+        source.parent.mkdir(parents=True)
+        form = "B01a-DNN, 133/2016/TT-BTC" if case == "other_layout" else "B 01 – DN/HN, 200/2014/TT-BTC"
+        source.write_text(f"===== PAGE 9 =====\nMẫu số {form}\n<table><tr><td>230</td></tr></table>", encoding="utf-8")
+        for row in rows:
+            row["source_path"] = relative.as_posix()
+        monkeypatch.setattr(program_verifier, "_REPORT_ROOT", source.parents[3], raising=False)
+        parquet = tmp_path / "facts.parquet"
+        pd.DataFrame(rows).to_parquet(parquet, index=False)
+        response = FinRAGApplication(parquet_path=parquet).ask("Bất động sản đầu tư của ZQI cuối năm 2024 là bao nhiêu?")
+        assert check_status(response, "program_balance_identity_230") == {"program_balance_identity_230_#0": expected}
+        if case == "larger_gap":
+            assert response.status == ResponseStatus.REJECTED and not response.is_trusted
+        if case in {"missing_child", "other_column", "other_period_header"}:
+            assert response.status == ResponseStatus.WARNING
+            assert any("Mã số 230" in warning for warning in response.verification.warnings)
+
+
+@pytest.mark.requires_full_data
+@pytest.mark.skipif(not PARQUET_PATH.exists(), reason="needs data/processed/financial_facts.parquet")
+@pytest.mark.parametrize(
+    "item, ticker, year, parent",
+    [
+        ("Bất động sản đầu tư", "DLG", 2015, "230"),
+        ("Đầu tư tài chính dài hạn", "DNH", 2016, "250"),
+    ],
+)
+def test_balance_subtotal_matches_printed_circular_200_rows(real_app, item, ticker, year, parent):
+    doc = f"{ticker}_financial_statements_{year}_separate"
+    statements = PARQUET_PATH.parents[1] / "external/ViFinQA/financial_statements"
+    if not (statements / ticker / str(year) / doc / f"{doc}_extracted.txt").is_file():
+        pytest.skip("needs the corresponding raw ViFinQA OCR report")
+    response = real_app.ask(f"{item} của {ticker} riêng cuối năm {year} là bao nhiêu?")
+    assert set(check_status(response, f"program_balance_identity_{parent}").values()) == {"PASS"}
+
+
 class TestTotalResourcesIdentity:
+    def test_missing_component_of_printed_formula_does_not_check_a_different_formula(self, app):
+        response = app.ask("Tổng cộng nguồn vốn của ZQH cuối năm 2024 là bao nhiêu?")
+        assert check_status(response, "program_identity_440") == {
+            "program_identity_440_300_400_#0": "NOT_RUN",
+            "program_identity_440_270_#0": "PASS",
+        }
+
     """Line 440 is checked against 270 and 300 + 400 of the same balance sheet (principle 23)."""
 
     def test_consistent_line_440_passes_both_identities(self, app):
@@ -410,6 +514,16 @@ class TestTotalResourcesIdentity:
         response = app.ask("Tổng cộng nguồn vốn của ZQR cuối năm 2024 là bao nhiêu?")
         assert response.status == ResponseStatus.REJECTED
         assert set(check_status(response, "program_identity_440").values()) == {"FAIL"}
+
+    @pytest.mark.parametrize(
+        "ticker, formula",
+        [("ZQR", "300 + 400"), ("ZQU", "300 + 400 + 439"), ("ZQK", "300 + 400 + 429")],
+    )
+    def test_check_names_the_formula_used_in_that_layout(self, app, ticker, formula):
+        response = app.ask(f"Tổng cộng nguồn vốn của {ticker} cuối năm 2024 là bao nhiêu?")
+        message = next(check.message for check in response.verification.checks if check.name.startswith("program_identity_440_300_400"))
+        assert f"{formula} =" in message
+        assert message.count("300 + 400") == 1
 
     def test_growth_over_a_misread_year_is_rejected(self, app):
         response = app.ask("Tăng trưởng tổng nguồn vốn của ZQR năm 2024 so với năm 2023")
@@ -439,19 +553,26 @@ class TestTotalResourcesIdentity:
         statuses = check_status(response, "program_identity_440")
         assert statuses == {"program_identity_440_300_400_#0": "PASS", "program_identity_440_270_#0": "WARNING"}
 
-    def test_small_gap_above_rounding_is_a_warning_not_a_pass(self, app):
-        response = app.ask("Tổng cộng nguồn vốn của ZQM cuối năm 2024 là bao nhiêu?")
-        assert response.status == ResponseStatus.WARNING
-        assert set(check_status(response, "program_identity_440").values()) == {"WARNING"}
-
     def test_no_line_to_check_against_is_not_run_and_warns(self, app):
         response = app.ask("Tổng cộng nguồn vốn của ZQS cuối năm 2024 là bao nhiêu?")
         assert response.status == ResponseStatus.WARNING
         assert set(check_status(response, "program_identity_440").values()) == {"NOT_RUN"}
         assert any("Mã số 440" in warning for warning in response.verification.warnings)
 
+    def test_agreeing_references_reject_a_small_gap_beyond_report_rounding(self, app):
+        response = app.ask("Tổng cộng nguồn vốn của ZQM cuối năm 2024 là bao nhiêu?")
+        assert response.status == ResponseStatus.REJECTED
+        assert set(check_status(response, "program_identity_440").values()) == {"FAIL"}
+
 
 class TestAssociatesAliasNeedsAnAssociatesLabel:
+    def test_missing_associates_label_explains_the_refusal_in_vietnamese(self, app):
+        response = app.ask("Đầu tư vào công ty liên kết của ZQO cuối năm 2024 là bao nhiêu?")
+        assert response.error_category == ErrorCategory.DATA_NOT_FOUND
+        assert "Mã số 252" in response.error_message
+        assert "liên kết" in response.error_message
+        assert "investments_in_associates_labelled" not in response.error_message
+
     def test_alias_is_refused_for_a_joint_ventures_only_line(self, app):
         response = app.ask("Đầu tư vào công ty liên kết của ZQO cuối năm 2024 là bao nhiêu?")
         assert not answered(response)
@@ -493,11 +614,12 @@ class TestRealDataIdentities:
         assert answered(response)
         assert set(check_status(response, "program_identity_440").values()) == {"PASS"}
 
-    def test_one_digit_misread_of_line_440_is_a_warning(self, real_app):
+    def test_one_digit_misread_of_line_440_is_rejected(self, real_app):
         # GAS 2018 consolidated p8: 440 = 62.614.410.245.293; 270 = 300 + 400 = 62.614.420.245.293.
+        # Owner decision 2026-11-18 (K52c): a gap beyond report rounding is rejected, however small.
         response = real_app.ask("Tổng cộng nguồn vốn của GAS cuối năm 2018 là bao nhiêu?")
-        assert response.status == ResponseStatus.WARNING
-        assert set(check_status(response, "program_identity_440").values()) == {"WARNING"}
+        assert response.status == ResponseStatus.REJECTED
+        assert set(check_status(response, "program_identity_440").values()) == {"FAIL"}
 
     def test_minority_interest_outside_equity_in_2015_layout(self, real_app):
         # FIT 2015 consolidated p6: 440 = 300 + 400 + 429 ("E. LỢI ÍCH CỔ ĐÔNG KHÔNG KIỂM SOÁT") = 270.

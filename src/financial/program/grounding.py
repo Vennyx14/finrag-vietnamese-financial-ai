@@ -23,6 +23,8 @@ from src.financial.program.catalog import (
 )
 from src.financial.program.models import LLMPlan
 from src.financial.program.planner import (
+    AMOUNT_WORDS,
+    DIFF_ONLY_WORDS,
     FILLER_PHRASES,
     FILLER_WORDS,
     OPERATION_WORD_LISTS,
@@ -78,6 +80,7 @@ CUES: Dict[str, "re.Pattern[str]"] = {
     "which": re.compile(r"\bnào\b"),
     "higher": re.compile(r"\b(cao hơn|lớn hơn|nhiều hơn)\b"),
     "lower": re.compile(r"\b(thấp hơn|ít hơn|bé hơn|nhỏ hơn)\b"),
+    "explicit_diff": DIFF_ONLY_WORDS,
 }
 # TOTAL_BEFORE_ITEM (from the template planner): "tổng" right before a catalog item is part of
 # its name. It is the cue "total": enough for a sum, never a reason to refuse another operation.
@@ -96,8 +99,14 @@ OPERATION_CUES: Dict[str, Tuple[Tuple[str, ...], FrozenSet[str]]] = {
     "avg": (("avg",), frozenset({"max", "min", "which", "diff", "growth", "ratio"})),
     "max": (("max",), frozenset({"which", "min", "avg", "diff", "growth", "ratio"})),
     "min": (("min",), frozenset({"which", "max", "avg", "diff", "growth", "ratio"})),
-    "argmax": (("which+max", "which+higher"), frozenset({"min", "lower", "avg", "growth", "ratio"})),
-    "argmin": (("which+min", "which+lower"), frozenset({"max", "higher", "avg", "growth", "ratio"})),
+    "argmax": (
+        ("which+max", "which+higher"),
+        frozenset({"min", "lower", "avg", "growth", "ratio", "explicit_diff", "comparison_amount"}),
+    ),
+    "argmin": (
+        ("which+min", "which+lower"),
+        frozenset({"max", "higher", "avg", "growth", "ratio", "explicit_diff", "comparison_amount"}),
+    ),
 }
 
 
@@ -137,10 +146,13 @@ def parse_question(question: str) -> QuestionParse:
     total_before_item = bool(TOTAL_BEFORE_ITEM.search(text))
     text = TOTAL_BEFORE_ITEM.sub(" ", text)
     raw_items, text = _read_items(text)
+    asks_amount = bool(AMOUNT_WORDS.search(text))
     text = LAYER3_UNIT_REGEX.sub(" ", text)
     text = UNIT_REGEX.sub(" ", text)
     text = SCOPE_WORDS.sub(" ", text)
     cues = {name for name, pattern in CUES.items() if pattern.search(text)}
+    if asks_amount and ({"higher", "lower"} & cues):
+        cues.add("comparison_amount")
     if percent:
         cues.add("percent")
     if total_before_item:
