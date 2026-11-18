@@ -138,7 +138,7 @@ DERIVED_ITEMS: Dict[str, Tuple[str, str, str]] = {
     "tỷ suất sinh lời trên tổng tài sản": ("ROA", "net_income", "total_assets"),
     "biên lợi nhuận ròng": ("Biên lợi nhuận ròng", "net_income", "net_revenue"),
     "biên lợi nhuận gộp": ("Biên lợi nhuận gộp", "gross_profit", "net_revenue"),
-    # Plan step P4.5 (owner approval 2026-11-15).
+    # Plan step P4.5 (owner approval 2026-11-17).
     "tỷ suất lợi nhuận trước thuế": ("Tỷ suất lợi nhuận trước thuế", "profit_before_tax", "net_revenue"),
     "tỷ suất lợi nhuận trước thuế trên doanh thu thuần": (
         "Tỷ suất lợi nhuận trước thuế", "profit_before_tax", "net_revenue",
@@ -162,7 +162,7 @@ COMPOSITE_ITEMS: Dict[str, Tuple[str, Tuple[str, str], str]] = {
         ("unearned_revenue_short", "unearned_revenue_long"),
         "Doanh thu chưa thực hiện gồm cả ngắn hạn và dài hạn.",
     ),
-    # Plan step P4.5 (owner approval 2026-11-15). Both lines are read with their label word
+    # Plan step P4.5 (owner approval 2026-11-17). Both lines are read with their label word
     # "vay", so rows that older templates print under 320 or 338 (provisions, unearned revenue)
     # are not used; bonds and finance leases are included where the report puts them in these lines.
     "nợ vay": (

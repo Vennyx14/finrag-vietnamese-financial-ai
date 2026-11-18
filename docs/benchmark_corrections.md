@@ -67,3 +67,20 @@ Why: both labels said `REFUSE_UNSUPPORTED` with the note "Ngoài 8 chỉ tiêu, 
 `SV1_0857` (857: EIB's highest year-end bonus and welfare fund, 2016 to 2018): EIB is a bank with no facts in the corpus (K17). `expected_system_behavior` REFUSE_UNSUPPORTED → REFUSE_INSUFFICIENT_EVIDENCE, the scorer's existing category that accepts both `USER_INPUT_ERROR` and `DATA_NOT_FOUND`. No value, operands or tolerance changed.
 
 Backup of the file before the change: the agent's scratchpad copy `silver_v2.before_2026-11-14.jsonl` (path in the P4.3 review-round-1 report).
+
+## 2026-11-17: `data/processed/gold_drafts/silver_v2.jsonl`, `SV1_0663` post-hoc value (P4.5)
+
+Approved by the project owner on 2026-11-17 for exactly this one label, after the first regression run of plan step P4.5. SHA-256 of the file before: `27eb3ef62e3bf532eeea6d70f38b00134861fe8d7b59a9a1fc15b15d3ea7f5a5`; after: `3c6ec0aba3325e87b7f3b930546550ab247763480fa30ad9841b32d766111741`. The other 147 lines are byte for byte unchanged. The scorer (`scripts/evaluate_silver.py`) was not changed.
+
+Why: the label said `REFUSE_UNSUPPORTED` ("Ngoài 8 chỉ tiêu, hoặc nhiều kỳ, hoặc nhiều công ty"), which recorded what the system could do when it was made. P4.5 adds the item "nợ vay" (line 320 + line 338), so question 663 is now answered (36,76%, WARNING) and the scorer counted it as an over-answer inside `verified_wrong` (silver 146/148, `verified_wrong` 1).
+
+`SV1_0663` (663: borrowings to total assets of HAG, separate statements, end of 2022, in percent):
+
+- How: each operand was read from the raw OCR page with `show_source.py`, and the answer computed with `Decimal` by a script that imports nothing from `src/`. **The labeller (an agent) had already seen the system's answer, so this is a post-hoc label for regression only, not an independent accuracy label.** No person verified it.
+- HAG 2022 separate report, balance sheet "BẢNG CÂN ĐỐI KẾ TOÁN TỔNG HỢP", unit "Ngàn VND", column "Số cuối năm": p11 line 320 "Vay ngắn hạn" 1.958.725.949; p11 line 338 "Vay dài hạn" 3.581.600.405; p10 line 270 "TỔNG CỘNG TÀI SẢN" 15.071.487.424.
+- Value: (1.958.725.949 + 3.581.600.405) ÷ 15.071.487.424 × 100 = 36,76031567513054 percent (unit `percentage`).
+- Cross-check: line 270 = line 440 = 15.071.487.424, and line 300 + line 400 = 9.056.081.842 + 6.015.405.582 = 15.071.487.424. This confirms the total assets figure, not the two borrowing lines. Borrowings rest on the face statement only; note 20 was not read, so the label does not say whether other lines hold borrowings.
+- What changed: `gold_value` None → 36.76031567513054, `gold_value_exact`, `gold_unit` None → "percentage", `value_labelled` False → True, `ground_truth_status` NOT_LABELLED → ANSWERABLE, `review_status` llm_prefilled → llm_labelled_post_hoc, `operands`, `calculation`, `cross_check`, `answer_kind`, `evidence_confidence` MOT_NGUON, `label_origin` = `post_hoc_after_system_answer_2026-11-17`, `labelled_on`, note. `expected_system_behavior` stays `REFUSE_UNSUPPORTED`, as for `SV1_0795`.
+- Result after the change: silver v2 147/148, `verified_wrong` 0 (the one miss is still question 617).
+
+Backup of the file before the change: the agent's scratchpad copy `silver_v2.before_2026-11-17.jsonl` (`C:\Users\admin\AppData\Local\Temp\claude\b6d150d200f5e252\9294cde4-6d29-4d78-a1a2-d6072548ab48\scratchpad\`).
