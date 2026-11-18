@@ -4,4 +4,4 @@ One row per open branch. The agent that starts a task adds its row; the agent th
 
 | Branch | Client | Task file | Files owned |
 |---|---|---|---|
-| `codex/k-scope-fix` | Codex (coordinator: Claude Code) | `docs/tasks/k-scope-fix.md` | `src/financial/resolution.py`, `src/financial/program/verifier.py`, `src/financial/program/planner.py`, `src/financial/program/grounding.py`, tests for these, `docs/tasks/k-scope.md`, `docs/tasks/k-scope-fix.md`, `data/manifests/question_coverage.csv`, `data/manifests/silver_v2_quality.json` |
+| (none open) | | | |
