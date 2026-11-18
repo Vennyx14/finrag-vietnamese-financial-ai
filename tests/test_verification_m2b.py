@@ -9,7 +9,7 @@ Tests the new M2b features:
 
 import pytest
 
-from src.financial.result import FinancialResult, fact_to_evidence
+from src.financial.result import CalculationStep, ExecutionTrace, FinancialResult, fact_to_evidence
 from src.financial.verification import (
     CheckSeverity,
     VerificationCheck,
@@ -676,26 +676,8 @@ class TestAuditReportFixesF01ToF09:
 
     def test_f06_multi_scale_unit_normalization_check_uses_info_severity(self, engine):
         """F-06 fix: Multi-unit normalization check must use CheckSeverity.INFO without AttributeError."""
-        f1 = make_test_fact("f1", "VIC", 2019, "Lợi nhuận sau thuế", "60", 5000.0, unit_scale=1e6)
-        f2 = make_test_fact("f2", "VIC", 2019, "Doanh thu thuần", "10", 50000000000.0, unit_scale=1.0)
-        result = FinancialResult(
-            metric="net_margin",
-            operation="ratio",
-            methodology="Test",
-            value=0.10,
-            unit="ratio",
-            formula="net_income / net_revenue",
-            inputs=[f1, f2],
-            evidence=[fact_to_evidence(f1), fact_to_evidence(f2)],
-            ticker="VIC",
-            year=2019,
-            statement_scope="consolidated",
-            status="SUCCESS",
-            warnings=[],
-            error_message=None,
-        )
-
-        v = engine.verify(result)
+        result, supporting = mixed_scale_ratio_fixture()
+        v = engine.verify(result, supporting_facts=supporting)
         norm_check = next((c for c in v.checks if c.check_name == "input_unit_scales_normalized"), None)
         assert norm_check is not None
         assert norm_check.status == "PASS"
@@ -823,3 +805,52 @@ class TestAuditReportFixesF01ToF09:
         identity_check = next((c for c in v.checks if c.check_name == "accounting_identity_270_300_400"), None)
         assert identity_check is not None
         assert identity_check.status == "PASS"
+
+def mixed_scale_ratio_fixture():
+    """A mixed-scale trace corroborated by the same figures in another annual report."""
+    def fact(fact_id, label, code, value, unit, scale, report_year):
+        return make_test_fact(
+            fact_id, "FPT", 2024, label, code, value, unit=unit, unit_scale=scale,
+            report_year=report_year, source_path=f"report-{report_year}.txt",
+        ).model_copy(update={"statement_type": "income_statement"})
+
+    income = fact("income", "Lợi nhuận sau thuế", "60", 5_000, "triệu VND", 1e6, 2024)
+    revenue = fact("revenue", "Doanh thu thuần", "10", 50_000_000_000, "VND", 1.0, 2024)
+    supporting = [
+        fact("income-comp", "Lợi nhuận sau thuế", "60", 5_000_000_000, "VND", 1.0, 2025),
+        fact("revenue-comp", "Doanh thu thuần", "10", 50_000, "triệu VND", 1e6, 2025),
+    ]
+    step = CalculationStep(
+        step_id="#0", operation="divide", operand_ids=["income", "revenue"],
+        input_values=[5_000_000_000, 50_000_000_000], output_value=0.1, unit="ratio",
+    )
+    return FinancialResult(
+        metric="net_margin", operation="ratio", value=0.1,
+        formula="net_income / net_revenue", unit="ratio",
+        inputs=[income, revenue], evidence=[fact_to_evidence(income), fact_to_evidence(revenue)],
+        ticker="FPT", year=2024, trace=ExecutionTrace(final_step_id="#0", steps=[step]),
+    ), supporting
+
+
+@pytest.mark.parametrize(
+    "independent_source, expected",
+    [
+        ("missing", "NOT_RUN"),
+        ("wrong_scale", "NOT_RUN"),
+        ("same_report", "NOT_RUN"),
+        ("matched", "PASS"),
+    ],
+)
+def test_mixed_scale_normalization_requires_independent_corroboration(engine, independent_source, expected):
+    result, supporting = mixed_scale_ratio_fixture()
+    if independent_source == "missing":
+        supporting = []
+    elif independent_source == "wrong_scale":
+        supporting[0] = supporting[0].model_copy(update={"unit": "nghìn VND", "unit_scale": 1e3})
+    elif independent_source == "same_report":
+        supporting[0] = supporting[0].model_copy(update={"report_year": 2024})
+
+    verification = engine.verify(result, supporting_facts=supporting)
+    check = next(c for c in verification.checks if c.check_name == "input_unit_scales_normalized")
+    assert check.status == expected
+    assert check.severity == CheckSeverity.INFO

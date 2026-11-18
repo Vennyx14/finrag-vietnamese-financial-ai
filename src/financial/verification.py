@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.financial.metrics import MetricDefinition, MetricRegistry, default_metric_registry
 from src.financial.result import CalculationStep, ExecutionTrace, FinancialResult
 from src.financial.schema import CheckStatus
-from src.financial.semantics import infer_statement_type
+from src.financial.semantics import infer_statement_type, is_opening_period_label, parse_unit_scale
 from src.pipeline.query import extract_ticker, extract_fiscal_years, extract_statement_scope
 from src.retrieval.ranking import RetrievalResult
 
@@ -224,6 +224,7 @@ class VerificationEngine:
 
         # 7. Unit compatibility verification
         self._verify_units(result, metric_def, checks, errors)
+        self._verify_input_scale_normalization(result, checks, supporting_facts)
 
         # 8. Provenance 1-to-1 correspondence verification
         self._verify_provenance(result, checks, errors)
@@ -760,21 +761,72 @@ class VerificationEngine:
             )
             errors.append(msg)
 
-        # Check input evidence unit scale consistency
-        if len(result.inputs) > 1:
-            scales = [getattr(inp, "unit_scale", 1.0) for inp in result.inputs]
-            if len(set(scales)) > 1:
-                # Multiple inputs had different unit scales; verified they were normalized
-                checks.append(
-                    VerificationCheck(
-                        check_name="input_unit_scales_normalized",
-                        status="PASS",
-                        severity=CheckSeverity.INFO,
-                        expected="Inputs normalized to base currency",
-                        actual=f"Scales {scales} normalized",
-                        message="Input facts with differing unit scales were successfully normalized before calculation",
-                    )
-                )
+    def _verify_input_scale_normalization(
+        self,
+        result: FinancialResult,
+        checks: List[VerificationCheck],
+        supporting_facts: Optional[List[RetrievalResult]],
+    ) -> None:
+        """Corroborate mixed-scale operands with figures from other reports."""
+        if len({fact.unit_scale for fact in result.inputs}) < 2:
+            return
+
+        def usable(fact: RetrievalResult) -> bool:
+            scale, status, unit = parse_unit_scale(fact.unit)
+            return (
+                fact.unit_status == status == "declared"
+                and fact.unit == unit
+                and fact.unit_scale == scale
+                and fact.currency == "VND"
+                and not fact.quality_flag
+                and bool(fact.line_code and fact.statement_scope and fact.statement_type
+                         and fact.document_id and fact.source_path and fact.report_year and fact.period_label)
+                and not is_opening_period_label(fact.period_label)
+            )
+
+        def item(fact: RetrievalResult) -> tuple:
+            return (
+                fact.ticker, fact.year, fact.statement_scope, fact.statement_type,
+                fact.line_code, fact.original_label,
+            )
+
+        operands = {
+            (operand_id, value)
+            for step in result.trace.steps
+            for operand_id, value in zip(step.operand_ids, step.input_values)
+        } if result.trace else set()
+        references = [fact for fact in supporting_facts or [] if usable(fact)]
+
+        def corroborated(fact: RetrievalResult) -> bool:
+            if not usable(fact) or (fact.fact_id, fact.normalized_value) not in operands:
+                return False
+            matches = [
+                other for other in references
+                if item(other) == item(fact)
+                and other.report_year != fact.report_year
+                and other.document_id != fact.document_id
+                and other.source_path != fact.source_path
+            ]
+            return (
+                any(other.unit_scale != fact.unit_scale for other in matches)
+                and all(other.normalized_value == fact.normalized_value for other in matches)
+            )
+
+        confirmed = all(corroborated(fact) for fact in result.inputs)
+        checks.append(
+            VerificationCheck(
+                check_name="input_unit_scales_normalized",
+                status=CheckStatus.PASS if confirmed else CheckStatus.NOT_RUN,
+                severity=CheckSeverity.INFO,
+                message=(
+                    "Các toán hạng đã quy đổi khớp với số liệu cùng chỉ tiêu, cùng kỳ "
+                    "được trình bày theo đơn vị khác trong báo cáo khác."
+                    if confirmed else
+                    "Chưa đủ toán hạng hoặc số liệu từ báo cáo khác để xác nhận "
+                    "việc quy đổi giữa các đơn vị."
+                ),
+            )
+        )
 
     def _verify_provenance(
         self,
