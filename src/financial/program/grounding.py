@@ -24,10 +24,13 @@ from src.financial.program.catalog import (
 from src.financial.program.models import LLMPlan
 from src.financial.program.planner import (
     AMOUNT_WORDS,
+    DIFF_DOWN_WORDS,
     DIFF_ONLY_WORDS,
     FILLER_PHRASES,
     FILLER_WORDS,
+    HIGHER_WORDS,
     OPERATION_WORD_LISTS,
+    ORDERED_DIFF_WORDS,
     RANGE_REGEX,
     SCOPE_WORDS,
     STUB_PERIOD_REGEX,
@@ -124,6 +127,9 @@ class QuestionParse(NamedTuple):
     unit_kinds: FrozenSet[str]
     numbers: List[str]
     unexplained: List[str]
+    # "hiệu" or "A trừ đi B" together with a direction word ("B cao hơn bao nhiêu"): the stated
+    # order and the direction can disagree, so the template planner refuses it (P4.5 review).
+    ordered_with_direction: bool = False
 
 
 def _normalize(text: str) -> str:
@@ -152,6 +158,9 @@ def parse_question(question: str) -> QuestionParse:
     text = UNIT_REGEX.sub(" ", text)
     text = SCOPE_WORDS.sub(" ", text)
     cues = {name for name, pattern in CUES.items() if pattern.search(text)}
+    ordered_with_direction = bool(ORDERED_DIFF_WORDS.search(text)) and bool(
+        HIGHER_WORDS.search(text) or DIFF_DOWN_WORDS.search(text)
+    )
     if asks_amount and ({"higher", "lower"} & cues):
         cues.add("comparison_amount")
     if percent:
@@ -175,6 +184,7 @@ def parse_question(question: str) -> QuestionParse:
         unit_kinds=frozenset(unit_kinds),
         numbers=re.findall(r"\d+", text),
         unexplained=[word for word in words if word not in FILLER_WORDS and word not in LAYER3_FILLER_WORDS],
+        ordered_with_direction=ordered_with_direction,
     )
 
 
@@ -183,7 +193,8 @@ def gate_reason(question: str, tickers_with_facts: Optional[AbstractSet[str]] = 
 
     The order is fixed so the reason is reproducible: company, data, statement
     template, year, stated period, catalog item, stray number, unexplained word, catalog item
-    not offered to the LLM.
+    not offered to the LLM, ordered difference with a direction word (refused by the template
+    planner too; no plan could follow both the order and the direction).
     """
     companies = extract_all_tickers(question)
     if not companies:
@@ -205,6 +216,8 @@ def gate_reason(question: str, tickers_with_facts: Optional[AbstractSet[str]] = 
         return "unexplained_words"
     if any(item not in _LLM_ITEM_KEYS for item in parse.items):
         return "item_not_offered_to_llm"
+    if parse.ordered_with_direction:
+        return "ordered_difference_with_direction"
     return None
 
 

@@ -27,10 +27,11 @@ from src.application.models import ResponseStatus
 from src.application.service import FinRAGApplication
 from src.financial.program.catalog import PLAN_ITEMS
 from src.financial.program.grounding import _LLM_ITEM_KEYS, gate_reason
-from src.financial.program.llm_planner import SYSTEM_PROMPT
+from src.financial.program.llm_planner import SYSTEM_PROMPT, LLMPlanner
 from src.financial.program.planner import RANGE_ASSUMPTION_MARK, plan_question
 from src.financial.program.verifier import verify_program
 from src.financial.resolution import named_other_item
+from src.nlp.llm import MockProvider
 from src.pipeline.query import order_by_mention
 
 PARQUET_PATH = Path(__file__).resolve().parent.parent / "data" / "processed" / "financial_facts.parquet"
@@ -735,3 +736,55 @@ class TestFlaggedIdentityRowIsNotZero:
         statuses = {c.check_name: c.status for c in verification.checks if c.check_name.startswith("program_identity_30")}
         assert statuses == {"program_identity_30_#1": "PASS"}
 
+
+# Layer 3 with the mock provider: these questions must be refused before any LLM call.
+@pytest.fixture(scope="module")
+def layer3_app(tmp_path_factory):
+    path = tmp_path_factory.mktemp("p4_5_layer3") / "facts.parquet"
+    build_mini_facts().to_parquet(path, index=False)
+    diff_plan = (
+        '{"decision": "program", "operation": "diff", "items": ["net_revenue"], "companies": ["ZQX", "ZQY"],'
+        ' "periods": [{"year": 2024, "point": "end"}]}'
+    )
+    provider = MockProvider([diff_plan] * 20)
+    return FinRAGApplication(parquet_path=path, llm_planner=LLMPlanner(provider)), provider
+
+
+ORDERED_WITH_DIRECTION = [
+    "Hiệu giữa doanh thu thuần của doanh nghiệp ZQX và ZQY năm 2024, ZQY cao hơn bao nhiêu?",
+    "Hiệu giữa doanh thu thuần của doanh nghiệp ZQX và ZQY năm 2024, ZQX thấp hơn bao nhiêu tỷ đồng?",
+    "Doanh thu thuần của doanh nghiệp ZQX năm 2024 trừ đi doanh thu thuần năm 2023, cao hơn bao nhiêu tỷ đồng?",
+    "Doanh thu thuần của doanh nghiệp ZQX năm 2024 trừ đi doanh thu thuần của ZQY năm 2024 thì lớn hơn bao nhiêu?",
+]
+
+
+class TestLayer3RefusesOrderedDifferenceWithDirection:
+    """Cross-vendor review of P4.5 (P1): the template planner refuses "hiệu" / "trừ đi" with a
+    direction word (owner decision 2026-11-18); layer 3 refuses the same questions at its gate,
+    so no LLM call is made. The layer-3 prompt is unchanged (TestLayer3IsUnchanged)."""
+
+    @pytest.mark.parametrize("question", ORDERED_WITH_DIRECTION)
+    def test_gate(self, question):
+        assert plan_question(question) is None
+        assert gate_reason(question, {"ZQX", "ZQY"}) == "ordered_difference_with_direction"
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Hiệu giữa doanh thu thuần của doanh nghiệp ZQX và ZQY năm 2024 là bao nhiêu tỷ đồng?",
+            "Doanh thu thuần của doanh nghiệp ZQX năm 2024 cao hơn ZQY năm 2024 bao nhiêu tỷ đồng?",
+            "Hiệu số doanh thu thuần của doanh nghiệp ZQX năm 2024 và năm 2023, cao hơn bao nhiêu?",
+        ],
+    )
+    def test_without_the_conflict_the_gate_is_unchanged(self, question):
+        assert gate_reason(question, {"ZQX", "ZQY"}) is None
+
+    def test_no_llm_call_through_ask(self, layer3_app):
+        app, provider = layer3_app
+        before = len(provider.calls)
+        response = app.ask(ORDERED_WITH_DIRECTION[0])
+        assert len(provider.calls) == before
+        assert not answered(response)
+        assert response.calculation is None
+        assert response.planner.outcome == "not_attempted"
+        assert response.planner.reason == "ordered_difference_with_direction"
