@@ -405,7 +405,17 @@ def app(tmp_path_factory):
         _row("ZQH", 5, "26", "9. Chi phí quản lý doanh nghiệp", 15 * BN, 2024),
         _row("ZQH", 6, "30", "10. Lợi nhuận thuần từ hoạt động kinh doanh", 95 * BN, 2024),
     ]
-    path = tmp_path_factory.mktemp("p4_5") / "facts.parquet"
+    # ZQI (cross-vendor review, P1): line 26 is printed but carries a quality flag. With it,
+    # only the signed reading fits: 100 + (50 − (−30)) − 60 = 120; read as zero, the size
+    # reading would fit instead: 100 + (50 − 30) − 0 = 120. A flagged row is not a missing row.
+    rows += [
+        _row("ZQI", 1, "20", "5. Lợi nhuận gộp về bán hàng và cung cấp dịch vụ", 100 * BN, 2024),
+        _row("ZQI", 2, "21", "6. Doanh thu hoạt động tài chính", 50 * BN, 2024),
+        _row("ZQI", 3, "22", "7. Chi phí tài chính", -30 * BN, 2024),
+        {**_row("ZQI", 4, "26", "8. Chi phí quản lý doanh nghiệp", 60 * BN, 2024), "quality_flag": "glued_numeric_cell"},
+        _row("ZQI", 5, "30", "9. Lợi nhuận thuần từ hoạt động kinh doanh", 120 * BN, 2024),
+    ]
+    path =tmp_path_factory.mktemp("p4_5") / "facts.parquet"
     pd.concat([build_mini_facts(), pd.DataFrame(rows)], ignore_index=True).to_parquet(path, index=False)
     return FinRAGApplication(parquet_path=path)
 
@@ -682,3 +692,46 @@ class TestRealData:
     )
     def test_review_examples_are_refused(self, real_app, question):
         assert not answered(real_app.ask(question))
+
+
+class TestFlaggedIdentityRowIsNotZero:
+    """Cross-vendor review of P4.5 (P1): a line-30 identity row that is printed but carries a
+    quality flag is unusable, not absent. The identity does not run (NOT_RUN) and net financial
+    profit is refused with no number, as when a required row is missing (principle 20)."""
+
+    def test_flagged_row_refuses_without_a_number(self, app):
+        response = app.ask(NET_FINANCIAL_QUESTION.format(ticker="ZQI"))
+        assert response.status == ResponseStatus.REJECTED
+        assert response.calculation is None
+        assert identity_checks(response) == {"program_identity_30_#1": "NOT_RUN"}
+        assert "Mã số 26" in response.error_message
+        assert "không đưa ra con số" in response.error_message
+
+    def test_verifier_does_not_read_a_flagged_row_as_zero(self, app):
+        # ZQH fits the size reading with line 26; with line 26 flagged the verifier must not
+        # recompute the identity as if line 26 were zero.
+        question = NET_FINANCIAL_QUESTION.format(ticker="ZQH")
+        program = plan_question(question)
+        result = app.program_executor.run(program)
+        rows = [
+            fact.model_copy(update={"quality_flag": "glued_numeric_cell"}) if fact.line_code == "26" else fact
+            for fact in app._collect_identity_facts(result)
+        ]
+        assert any(fact.line_code == "26" for fact in rows)
+        verification = verify_program(program, result, question, identity_facts=rows)
+        statuses = {c.check_name: c.status for c in verification.checks if c.check_name.startswith("program_identity_30")}
+        assert statuses == {"program_identity_30_#1": "NOT_RUN"}
+        assert verification.status == "REJECTED"
+
+    def test_a_clean_row_next_to_a_flagged_one_is_still_used(self, app):
+        # ZQH with an extra flagged copy of line 26: the clean row decides, as before.
+        question = NET_FINANCIAL_QUESTION.format(ticker="ZQH")
+        program = plan_question(question)
+        result = app.program_executor.run(program)
+        rows = app._collect_identity_facts(result)
+        line_26 = next(fact for fact in rows if fact.line_code == "26")
+        rows.append(line_26.model_copy(update={"fact_id": "flagged_copy", "value": 1.0, "quality_flag": "x"}))
+        verification = verify_program(program, result, question, identity_facts=rows)
+        statuses = {c.check_name: c.status for c in verification.checks if c.check_name.startswith("program_identity_30")}
+        assert statuses == {"program_identity_30_#1": "PASS"}
+

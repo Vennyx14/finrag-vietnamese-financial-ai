@@ -15,7 +15,9 @@ Rows are taken from the table that holds the line-22 fact, in the same column (r
 fiscal year, comparative or not) and scope, without quality flags. Within one table each
 line code names one row; labels of cash-flow rows ("lưu chuyển", "tiền") are excluded and
 line 24 must name a joint venture or associate. Lines 24, 25 and 26 count as zero when the
-table has no such row (a separate statement has no line 24). Expenses 25 and 26 are taken by
+table has no such row (a separate statement has no line 24). A row that is printed but
+carries a quality flag is not absent: when every row of an identity code is flagged, its
+value is unknown, so the identity does not run and the question is refused (P4.5 review). Expenses 25 and 26 are taken by
 their size, like every catalog expense; line 24 keeps its sign (a share of a loss is negative).
 
 The table, not the whole report, is used because notes repeat these codes with other values
@@ -56,7 +58,8 @@ RETRIEVE_TOP_K = 200
 
 
 class ExpenseReading(NamedTuple):
-    """How line 22 is read: SIZE, SIGNED, or None (refuse). ``ran`` is False when a row was missing.
+    """How line 22 is read: SIZE, SIGNED, or None (refuse). ``ran`` is False when a row was missing
+    or printed only with a quality flag.
 
     ``reason`` is the short reason shown on a refusal, with no amounts; ``message`` adds the
     rows that were compared and is kept in the verification check.
@@ -90,6 +93,7 @@ def identity_expense_steps(program: Program) -> Dict[str, str]:
 
 
 def _same_table(expense: RetrievalResult, facts: Sequence[RetrievalResult]) -> List[RetrievalResult]:
+    """Rows of the expense's table and column, flagged or not (cash-flow labels excluded)."""
     return [
         fact
         for fact in facts
@@ -98,7 +102,6 @@ def _same_table(expense: RetrievalResult, facts: Sequence[RetrievalResult]) -> L
         and fact.year == expense.year
         and fact.is_comparative == expense.is_comparative
         and fact.statement_scope == expense.statement_scope
-        and not fact.quality_flag
         and not any(word in (fact.original_label or "").lower() for word in CASH_FLOW_WORDS)
     ]
 
@@ -120,10 +123,18 @@ def _amount(value: float) -> str:
 def read_financial_expense(expense: RetrievalResult, facts: Sequence[RetrievalResult]) -> ExpenseReading:
     """Decide how a line-22 fact is read from line 30 of its own table (see the module note)."""
     where = f"bảng {expense.table_id}, năm {expense.year}"
-    rows = _same_table(expense, facts)
+    printed = _same_table(expense, facts)
+    rows = [row for row in printed if not row.quality_flag]
     values: Dict[str, float] = {}
     for code in IDENTITY_CODES:
         found = _line(rows, code)
+        if not found and _line(printed, code):
+            # Printed but every copy is flagged: its value is unknown, not zero.
+            reason = (
+                f"Mã số {code} trong {where} bị đánh dấu lỗi dữ liệu, nên không đối chiếu được Chi phí tài chính "
+                f"(Mã số 22) với Lợi nhuận thuần từ hoạt động kinh doanh ({IDENTITY_TEXT})."
+            )
+            return ExpenseReading(None, False, reason, reason)
         if len(found) > 1:
             reason = (
                 f"Mã số {code} có nhiều giá trị khác nhau trong {where}, nên không đối chiếu được "
@@ -177,7 +188,7 @@ def signed_reading_note(expense: RetrievalResult) -> str:
 
 
 def identity_check(step_id: str, reading: ExpenseReading) -> VerificationCheck:
-    """The line-30 check of one line-22 lookup: PASS, FAIL, or NOT_RUN when a row is missing."""
+    """The line-30 check of one line-22 lookup: PASS, FAIL, or NOT_RUN when a row is missing or flagged."""
     if reading.reading is not None:
         status = CheckStatus.PASS
     else:
