@@ -22,6 +22,12 @@ Rules:
 
 No person verifies these labels. Results must say so.
 
+## Exposure log
+
+| Date | IDs | What happened | Decision |
+|---|---|---|---|
+| 2026-11-19 | 3, 5 | A read-only subagent measuring bank questions ran `head` on `questions.jsonl` before filtering to development IDs, so the text of these two sealed questions was shown to it. It did not use them; the coordinator did not read them. | Owner decision 2026-11-19: exclude both from the P5 measurement (244 questions). Briefs now require filtering to development IDs before the first read. |
+
 ## Evaluation log
 
 | Date | Commit | Result |
