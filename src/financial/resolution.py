@@ -69,6 +69,19 @@ THRESHOLD_COMPARISON = re.compile(
 )
 YES_NO_COMPARISON = re.compile(rf"\bcó\b.*\b{_COMPARISON}\b.*\bkhông[?!. ]*$")
 
+# Average (mean) growth: the base path computes only the change between two periods and the
+# template planner refuses an average with a growth (P4.5 review), so it is refused before
+# both planners. The two words must stand close together (an item name may sit between them)
+# or name a yearly average; an averaged balance with no growth word ("vốn chủ sở hữu bình
+# quân", K50) is not matched.
+_GROWTH = r"(?:tăng trưởng|tốc độ tăng|tỷ lệ tăng|tỉ lệ tăng)"
+_AVERAGE = r"(?:bình quân|trung bình)"
+AVERAGE_GROWTH = re.compile(
+    rf"\b{_GROWTH}(?:\s+\S+){{0,8}}?\s+{_AVERAGE}\b"
+    rf"|\b{_AVERAGE}(?:\s+\S+){{0,3}}?\s+{_GROWTH}\b"
+    rf"|\b{_GROWTH}\b.*\b{_AVERAGE}\s+(?:mỗi|hàng|một)\s+năm\b"
+)
+
 
 class ResolutionStatus(str, Enum):
     """Lifecycle status of natural language query resolution."""
@@ -201,6 +214,16 @@ def resolve_query(
         return ResolutionResult(
             status=ResolutionStatus.UNSUPPORTED,
             reason="FinRAG chưa hỗ trợ câu hỏi so sánh có/không hoặc so sánh với một ngưỡng.",
+            is_terminal_refusal=True,
+            raw_query=text,
+        )
+    if AVERAGE_GROWTH.search(intent_text):
+        return ResolutionResult(
+            status=ResolutionStatus.UNSUPPORTED,
+            reason=(
+                "FinRAG chưa hỗ trợ tăng trưởng bình quân hoặc trung bình; hệ thống chỉ tính tăng trưởng "
+                "giữa hai kỳ được nêu (giá trị cuối so với giá trị đầu)."
+            ),
             is_terminal_refusal=True,
             raw_query=text,
         )

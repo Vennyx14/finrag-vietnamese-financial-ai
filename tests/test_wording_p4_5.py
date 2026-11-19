@@ -30,7 +30,7 @@ from src.financial.program.grounding import _LLM_ITEM_KEYS, gate_reason
 from src.financial.program.llm_planner import SYSTEM_PROMPT, LLMPlanner
 from src.financial.program.planner import RANGE_ASSUMPTION_MARK, plan_question
 from src.financial.program.verifier import verify_program
-from src.financial.resolution import named_other_item
+from src.financial.resolution import ResolutionStatus, named_other_item, resolve_query
 from src.nlp.llm import MockProvider
 from src.pipeline.query import order_by_mention
 
@@ -788,3 +788,51 @@ class TestLayer3RefusesOrderedDifferenceWithDirection:
         assert response.calculation is None
         assert response.planner.outcome == "not_attempted"
         assert response.planner.reason == "ordered_difference_with_direction"
+
+
+AVERAGE_GROWTH = [
+    "Tăng trưởng bình quân doanh thu thuần FPT năm 2024 so với năm 2023",
+    "Tăng trưởng trung bình doanh thu FPT năm 2024 so với năm 2023",
+    "Tốc độ tăng trưởng bình quân doanh thu thuần FPT năm 2024",
+    "Tốc độ tăng trưởng trung bình của doanh thu FPT năm 2024 so với năm 2023",
+    "Bình quân tỷ lệ tăng trưởng doanh thu thuần của FPT năm 2024 so với năm 2023",
+    "Doanh thu FPT tăng trưởng bình quân mỗi năm bao nhiêu từ 2021 đến 2024?",
+    "Tốc độ tăng trưởng doanh thu thuần bình quân hàng năm của FPT giai đoạn 2021-2024",
+    "Tăng trưởng bình quân doanh thu thuần của doanh nghiệp ZQX năm 2024 so với năm 2023",
+]
+
+
+class TestAverageGrowthRefusedBeforeEveryPlanner:
+    """Cross-vendor review of P4.5 (P2): average growth is refused by resolve_query, so the base
+    path no longer answers it as ordinary year-on-year growth, and neither planner runs."""
+
+    @pytest.mark.parametrize("question", AVERAGE_GROWTH)
+    def test_resolution_refuses(self, question):
+        res = resolve_query(question)
+        assert res.status == ResolutionStatus.UNSUPPORTED
+        assert res.is_terminal_refusal
+        assert "bình quân" in res.reason
+
+    @pytest.mark.parametrize(
+        "question, metric",
+        [
+            # K50: averaged balances keep their current (separately tracked) behaviour.
+            ("Vốn chủ sở hữu bình quân của FPT năm 2024", "equity"),
+            ("Tổng tài sản bình quân của FPT năm 2024", "total_assets"),
+            ("Tăng trưởng doanh thu FPT năm 2024", "revenue_growth"),
+            ("Tốc độ tăng trưởng doanh thu thuần HPG năm 2023", "revenue_growth"),
+        ],
+    )
+    def test_other_wordings_unchanged(self, question, metric):
+        res = resolve_query(question)
+        assert res.status == ResolutionStatus.RESOLVED
+        assert res.metric == metric
+
+    def test_no_llm_call_through_ask(self, layer3_app):
+        app, provider = layer3_app
+        before = len(provider.calls)
+        response = app.ask(AVERAGE_GROWTH[-1])
+        assert len(provider.calls) == before
+        assert not answered(response)
+        assert response.calculation is None
+        assert "bình quân" in response.error_message
