@@ -9,7 +9,7 @@ from src.financial.calculator import (
     compute_percentage_change,
     compute_ratio,
 )
-from src.financial.program.catalog import EXPENSE_ITEMS
+from src.financial.program.catalog import EXPENSE_ITEMS, display_name
 from src.financial.program.income_identity import (
     IDENTITY_CODES,
     RETRIEVE_TOP_K,
@@ -21,8 +21,8 @@ from src.financial.program.income_identity import (
     signed_reading_note,
     working_value,
 )
-from src.financial.program.models import Program, ProgramStep, SELECTION_OPERATIONS
-from src.financial.reasoning import FinancialReasoningEngine
+from src.financial.program.models import Program, ProgramStep, SELECTION_OPERATIONS, series_operands
+from src.financial.reasoning import AmbiguousFactError, FinancialReasoningEngine, MissingFactError, ReasoningError
 from src.financial.result import CalculationStep, ExecutionTrace, FinancialResult, fact_to_evidence
 from src.pipeline.query import FinancialQuery
 from src.retrieval.ranking import RetrievalResult
@@ -54,13 +54,41 @@ def selection_winners(values: List[float], highest: bool) -> List[int]:
     return [i for i, value in enumerate(values) if math.isclose(value, best, rel_tol=TIE_RELATIVE_TOLERANCE)]
 
 
-def _selection_label(step: ProgramStep, values: List[float], warnings: List[str]) -> Optional[str]:
-    winners = selection_winners(values, step.op == "argmax")
+# Steps whose answer names the operand that holds the extreme value.
+LABELLED_EXTREMES = SELECTION_OPERATIONS | {"max", "min"}
+
+
+def _selection_label(step: ProgramStep, values: List[float], warnings: List[str], series: bool) -> Optional[str]:
+    highest = step.op in ("argmax", "max")
+    winners = selection_winners(values, highest)
     if len(winners) == 1:
         return step.labels[winners[0]]
     tied = " và ".join(step.labels[i] for i in winners)
-    warnings.append(f"Giá trị của {tied} bằng nhau, nên không có lựa chọn nào {'cao' if step.op == 'argmax' else 'thấp'} hơn.")
+    if series:
+        warnings.append(
+            f"Giá trị {'cao' if highest else 'thấp'} nhất của các năm {tied} bằng nhau, nên không nêu một năm duy nhất."
+        )
+    else:
+        warnings.append(f"Giá trị của {tied} bằng nhau, nên không có lựa chọn nào {'cao' if highest else 'thấp'} hơn.")
     return None
+
+
+class SeriesGapError(ReasoningError):
+    """A year of a multi-year question has no usable fact; nothing is computed (P4.2).
+
+    The message is Vietnamese and names each such year.
+    """
+
+
+SERIES_GAP_MESSAGE = (
+    "Không trả lời được vì thiếu số liệu dùng được cho {gaps}. Hệ thống không tính trên một phần "
+    "của chuỗi năm mà câu hỏi nêu."
+)
+SERIES_GAP_REASONS = {
+    "missing": "không có số liệu hợp lệ trong báo cáo đã xử lý: thiếu, hoặc số bị đánh dấu lỗi đọc",
+    "conflict": "các bảng báo cáo ghi những giá trị khác nhau",
+    "unknown_unit": "không xác định được đơn vị của số liệu",
+}
 
 
 def _compute(step: ProgramStep, values: List[float], warnings: List[str]) -> float:
@@ -110,6 +138,35 @@ class ProgramExecutor:
                 warnings.append(note)
         return value
 
+    def _resolve(self, step: ProgramStep) -> RetrievalResult:
+        return self.engine.resolve_fact(step.ticker, step.year, step.item, step.statement_scope, step.report_year)
+
+    def _resolve_series(self, program: Program, groups: List[List[ProgramStep]]) -> Dict[str, RetrievalResult]:
+        """Read every year before computing; any year without a usable fact refuses the question."""
+        final = program.step(program.final_step_id)
+        facts: Dict[str, RetrievalResult] = {}
+        gaps: List[str] = []
+        for index, group in enumerate(groups):
+            year = final.labels[index] if len(final.labels) == len(groups) else str(group[0].year)
+            for step in group:
+                reason = None
+                try:
+                    fact = self._resolve(step)
+                except MissingFactError:
+                    reason = "missing"
+                except AmbiguousFactError:
+                    reason = "conflict"
+                else:
+                    facts[step.step_id] = fact
+                    if fact.unit_status == "unknown":
+                        reason = "unknown_unit"
+                if reason is not None:
+                    name = display_name(step.item, self.engine.registry)
+                    gaps.append(f"{name} của {step.ticker} năm {year} ({SERIES_GAP_REASONS[reason]})")
+        if gaps:
+            raise SeriesGapError(SERIES_GAP_MESSAGE.format(gaps="; ".join(gaps)))
+        return facts
+
     def run(self, program: Program) -> FinancialResult:
         """Execute every step. Reasoning errors propagate to the application layer."""
         values: Dict[str, float] = {}
@@ -118,12 +175,12 @@ class ProgramExecutor:
         warnings: List[str] = []
         answer_label = None
         identity_steps = identity_expense_steps(program)
+        groups = series_operands(program)
+        series_facts = self._resolve_series(program, groups) if groups is not None else {}
 
         for step in program.steps:
             if step.op == "lookup":
-                fact = self.engine.resolve_fact(
-                    step.ticker, step.year, step.item, step.statement_scope, step.report_year
-                )
+                fact = series_facts[step.step_id] if step.step_id in series_facts else self._resolve(step)
                 inputs.append(fact)
                 if step.step_id in identity_steps:
                     values[step.step_id] = self._expense_value(step, fact, warnings)
@@ -149,8 +206,8 @@ class ProgramExecutor:
                 if unknown is not None:
                     raise UnitMismatchError(UNKNOWN_UNIT_MESSAGE.format(fact_id=unknown.fact_id))
             values[step.step_id] = _compute(step, operands, warnings)
-            if step.op in SELECTION_OPERATIONS:
-                answer_label = _selection_label(step, operands, warnings)
+            if step.op in SELECTION_OPERATIONS or (step.op in LABELLED_EXTREMES and step.labels):
+                answer_label = _selection_label(step, operands, warnings, series=groups is not None)
             trace.append(
                 CalculationStep(
                     step_id=step.step_id,

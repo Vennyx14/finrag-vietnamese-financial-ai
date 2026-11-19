@@ -8,6 +8,8 @@ COMPUTE_OPERATIONS = {"ratio", "diff", "pct_change", "sum", "avg", "max", "min",
 ALLOWED_OPERATIONS = COMPUTE_OPERATIONS | {"lookup"}
 BINARY_OPERATIONS = {"ratio", "diff", "pct_change"}
 SELECTION_OPERATIONS = {"argmax", "argmin"}
+# Aggregates that can run over one company's values at several years (P4.2).
+SERIES_OPERATIONS = {"sum", "avg", "max", "min", "argmax", "argmin"}
 
 
 class ProgramStep(BaseModel):
@@ -60,6 +62,34 @@ class Program(BaseModel):
 
     def step(self, step_id: str) -> ProgramStep:
         return next(step for step in self.steps if step.step_id == step_id)
+
+
+def operand_lookups(program: Program, step_id: str) -> List[ProgramStep]:
+    """The lookup steps a step reads, directly or through earlier computations."""
+    step = program.step(step_id)
+    if step.op == "lookup":
+        return [step]
+    return [lookup for operand in step.operands for lookup in operand_lookups(program, operand)]
+
+
+def series_operands(program: Program) -> Optional[List[List[ProgramStep]]]:
+    """Lookups per operand when the final step aggregates one company over several years.
+
+    Each operand must read one fiscal year and the years must differ (P4.2). A composite
+    item of one year (two lines added) or a comparison of companies is not a series: None.
+    """
+    final = program.step(program.final_step_id)
+    if final.op not in SERIES_OPERATIONS or len(final.operands) < 2:
+        return None
+    groups = [operand_lookups(program, operand) for operand in final.operands]
+    if len({lookup.ticker for group in groups for lookup in group}) != 1:
+        return None
+    years = [{lookup.year for lookup in group} for group in groups]
+    if any(len(group_years) != 1 for group_years in years):
+        return None
+    if len({next(iter(group_years)) for group_years in years}) != len(groups):
+        return None
+    return groups
 
 
 class PlanPeriod(BaseModel):

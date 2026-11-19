@@ -75,6 +75,9 @@ DIFF_DOWN_WORDS = re.compile(r"\b(thấp hơn|ít hơn|bé hơn|nhỏ hơn)\b")
 GROWTH_WORDS = re.compile(r"\b(tốc độ tăng trưởng|tỷ lệ tăng trưởng|tăng trưởng)\b")
 AVG_WORDS = re.compile(r"\b(trung bình|bình quân)\b")
 SUM_WORDS = re.compile(r"\b(tổng cộng|tổng|tích lũy|lũy kế)\b")
+# "A của X các năm 2020, 2021 và 2022 cộng lại": a sum of one company's years (P4.2). It is
+# read as a sum word only there, so it does not widen the sums of several companies.
+ADD_UP_WORDS = re.compile(r"\bcộng lại\b")
 MAX_WORDS = re.compile(r"\b(cao nhất|lớn nhất)\b")
 MIN_WORDS = re.compile(r"\b(thấp nhất|nhỏ nhất)\b")
 WHICH_WORDS = re.compile(r"\b(năm nào|công ty nào|doanh nghiệp nào|mã nào)\b")
@@ -95,6 +98,16 @@ PER_SHARE_PROGRAM_UNIT = "VND/share"
 # 2026-11-15); the answer says so. No average per year and no compound growth is computed.
 RANGE_ASSUMPTION_MARK = "không phải bình quân mỗi năm"
 RANGE_ASSUMPTION = "{what} tính cho cả giai đoạn từ {start} đến {end} (giá trị cuối so với giá trị đầu), {mark}."
+# The highest, lowest, mean or sum over a span uses every year of it (P4.2, owner decision 2026-11-19).
+SPAN_ASSUMPTION = (
+    "Giai đoạn từ năm {start} đến năm {end} được hiểu là mọi năm từ {start} đến {end}, "
+    "tính cả năm đầu và năm cuối ({count} năm)."
+)
+# The mean of a ratio over several years is the mean of the yearly ratios (P4.2).
+RATIO_MEAN_ASSUMPTION = (
+    "{label} trung bình là trung bình cộng của {label} từng năm (mỗi năm có trọng số như nhau), "
+    "không phải tỷ số tính từ tổng số liệu của các năm."
+)
 FILLER_PHRASES = re.compile(
     r"qua các năm tài chính|số tiền|số liệu|dữ liệu|khoản mục|đối với|cộng lại|"
     r"tính đến|cho đến|kết thúc|thời điểm|tại ngày|vào ngày|đến ngày|năm tài chính|báo cáo tài chính|"
@@ -144,6 +157,7 @@ class Intent(NamedTuple):
     numbers: Tuple[str, ...] = ()
     period_range: bool = False
     mention_order: Tuple[str, ...] = ()
+    span: Tuple[int, ...] = ()  # (first, last) when a span "giai đoạn A–B" was read as every year
 
 
 def _blank_companies(text: str, companies: List[str]) -> str:
@@ -257,11 +271,14 @@ def parse_intent(question: str) -> Optional[Intent]:
     text = normalize_spelling(_blank_companies(question, companies))
     text = re.sub(r"\s+", " ", text)
     period_range = not STUB_PERIOD_REGEX.search(text) and bool(RANGE_REGEX.search(text) or SPAN_REGEX.search(text))
+    span_match = None if STUB_PERIOD_REGEX.search(text) else RANGE_REGEX.search(text)
+    span = (int(span_match.group(1)), int(span_match.group(2))) if span_match else ()
     periods, text = _read_periods(text)
     if not periods:
         return None
     # A sum word that is not part of a line name ("lũy kế", "tổng giá trị ...").
     separate_sum = bool(SUM_WORDS.search(_read_items_detail(TOTAL_BEFORE_ITEM.sub(" ", text))[1]))
+    separate_sum = separate_sum or bool(ADD_UP_WORDS.search(text))
     items, text, assumptions = _read_items_detail(text)
     asks_amount = bool(AMOUNT_WORDS.search(text))  # read before units drop "bao nhiêu tỷ đồng"
     text = UNIT_REGEX.sub(" ", text)
@@ -279,7 +296,7 @@ def parse_intent(question: str) -> Optional[Intent]:
     numbers = tuple(re.findall(r"\d+", text))
     return Intent(
         companies, unique_periods, items, scope, operation_text, residual, tuple(assumptions), separate_sum,
-        asks_amount, numbers, period_range, tuple(order_by_mention(question, companies)),
+        asks_amount, numbers, period_range, tuple(order_by_mention(question, companies)), span,
     )
 
 
@@ -440,6 +457,13 @@ def _plan(intent: Intent) -> Optional[Program]:
                 end=_period_text(ends[1], item),
                 mark=RANGE_ASSUMPTION_MARK,
             )
+    if intent.period_range and not (is_diff or is_growth):
+        # P4.2: an aggregate over a span reads every year of it, for one company. A span written
+        # with dates or opening balances ("từ đầu năm 2022 đến cuối năm 2024") is not read so.
+        if len(intent.span) != 2 or len(companies) != 1:
+            return None
+        start, end = intent.span
+        builder.assumptions.append(SPAN_ASSUMPTION.format(start=start, end=end, count=end - start + 1))
     points = len(companies) * len(periods)
 
     if _asks_comparison(text):
@@ -479,19 +503,27 @@ def _plan(intent: Intent) -> Optional[Program]:
         return builder.program(builder.add("diff", operands=[first, second]), f"Chênh lệch {label}", unit)
 
     operands = [builder.value(item, company, period) for company, period in across]
+    # One company over several years: each operand is labelled with its year (P4.2), so the
+    # answer can name the year of the highest or lowest value and a refusal can name a gap.
+    series_labels = labels if len(companies) == 1 else []
     if is_which and (is_max or is_min):
         op = "argmax" if is_max else "argmin"
         return builder.program(builder.add(op, operands=operands, labels=labels), f"Lựa chọn theo {label}", unit)
     if is_which:
         return None
     if is_max or is_min:
-        return builder.program(builder.add("max" if is_max else "min", operands=operands), f"{label} {'cao nhất' if is_max else 'thấp nhất'}", unit)
+        final = builder.add("max" if is_max else "min", operands=operands, labels=series_labels)
+        return builder.program(final, f"{label} {'cao nhất' if is_max else 'thấp nhất'}", unit)
     if is_avg:
-        return builder.program(builder.add("avg", operands=operands), f"Trung bình {label}", unit)
-    if SUM_WORDS.search(text) and item not in DERIVED_ITEMS and item not in PER_SHARE_ITEMS:
+        if series_labels and item in DERIVED_ITEMS:
+            builder.assumptions.append(RATIO_MEAN_ASSUMPTION.format(label=label))
+        final = builder.add("avg", operands=operands, labels=series_labels)
+        return builder.program(final, f"Trung bình {label}", unit)
+    asks_sum = SUM_WORDS.search(text) or (series_labels and ADD_UP_WORDS.search(text))
+    if asks_sum and item not in DERIVED_ITEMS and item not in PER_SHARE_ITEMS:
         if len(intent.periods) > 1 and is_balance_sheet_item(item) and not intent.separate_sum:
             return None
-        return builder.program(builder.add("sum", operands=operands), f"Tổng {label}", unit)
+        return builder.program(builder.add("sum", operands=operands, labels=series_labels), f"Tổng {label}", unit)
     return None
 
 

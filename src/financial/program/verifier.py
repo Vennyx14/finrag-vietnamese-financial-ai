@@ -14,7 +14,13 @@ from src.financial.program.income_identity import (
     read_financial_expense,
     working_value,
 )
-from src.financial.program.models import SELECTION_OPERATIONS, Program, ProgramStep
+from src.financial.program.models import (
+    SELECTION_OPERATIONS,
+    Program,
+    ProgramStep,
+    operand_lookups,
+    series_operands,
+)
 from src.financial.program.planner import PERIOD_REGEX
 from src.financial.result import FinancialResult
 from src.financial.verification import (
@@ -65,7 +71,7 @@ def _expected_label(step: ProgramStep, values: Dict[str, float]) -> Optional[str
 
     Written apart from the executor: it sorts, where the executor scans for the extreme.
     """
-    ranked = sorted(zip((values[operand] for operand in step.operands), step.labels), reverse=step.op == "argmax")
+    ranked = sorted(zip((values[operand] for operand in step.operands), step.labels), reverse=step.op in ("argmax", "max"))
     best = ranked[0][0]
     tied = [label for value, label in ranked if math.isclose(value, best, rel_tol=RELATIVE_TOLERANCE)]
     return tied[0] if len(tied) == 1 else None
@@ -77,13 +83,6 @@ def _expected_label(step: ProgramStep, values: Dict[str, float]) -> Optional[str
 # show that the answer is what the asker meant.
 _ASKS_HIGHER = re.compile(r"\b(cao hơn|lớn hơn|nhiều hơn|cao nhất|lớn nhất|nhiều nhất)\b")
 _ASKS_LOWER = re.compile(r"\b(thấp hơn|nhỏ hơn|bé hơn|ít hơn|kém hơn|thấp nhất|nhỏ nhất|ít nhất)\b")
-
-
-def _lookups_under(program: Program, step_id: str) -> List[ProgramStep]:
-    step = program.step(step_id)
-    if step.op == "lookup":
-        return [step]
-    return [lookup for operand in step.operands for lookup in _lookups_under(program, operand)]
 
 
 def _label_fits(label: str, lookup: ProgramStep, opening_years: set[int]) -> bool:
@@ -126,10 +125,17 @@ def _check_selection_question(
             f"The question asks for the {'higher' if higher else 'lower'} value; the program uses {step.op}.",
             checks, errors,
         )
+    _check_label_facts(step, program, opening_years, checks, errors)
+
+
+def _check_label_facts(
+    step: ProgramStep, program: Program, opening_years: set[int], checks: List[VerificationCheck], errors: List[str]
+) -> None:
+    """Each answer label names the company or year of the facts under its operand."""
     mismatched = [
         label
         for operand, label in zip(step.operands, step.labels)
-        if not all(_label_fits(label, lookup, opening_years) for lookup in _lookups_under(program, operand))
+        if not all(_label_fits(label, lookup, opening_years) for lookup in operand_lookups(program, operand))
     ]
     _check(
         "program_selection_label_facts",
@@ -140,12 +146,100 @@ def _check_selection_question(
     )
 
 
+# P4.2: words the verifier reads from the question for an aggregate over several years. They
+# are kept apart from the planner's lists. "tổng" is also part of item names ("tổng tài sản"),
+# so it is read as a sum only when no other aggregate is named.
+_SERIES_KINDS = (
+    ("max", re.compile(r"\b(cao nhất|lớn nhất|nhiều nhất)\b")),
+    ("min", re.compile(r"\b(thấp nhất|nhỏ nhất|ít nhất)\b")),
+    ("avg", re.compile(r"\b(trung bình|bình quân)\b")),
+)
+_SERIES_SUM = re.compile(r"\b(tổng|cộng lại|lũy kế|tích lũy)\b")
+_SERIES_WHICH = re.compile(r"\bnăm nào\b")
+# "giai đoạn 2016–2020", "từ năm 2016 đến năm 2020": every year of the span, both ends included.
+_SERIES_SPAN = re.compile(
+    r"(?:giai đoạn|từ)\s*(?:năm\s*|cuối năm\s*)?((?:19|20)\d{2})\s*(?:-|–|—|đến|tới)\s*"
+    r"(?:năm\s*|cuối năm\s*)?((?:19|20)\d{2})"
+)
+
+
+def _question_series_years(text: str) -> set[int]:
+    """The fiscal years a multi-year question asks to read, with every year of a span.
+
+    An opening balance ("đầu năm 2024", "01/01/2024") is the prior year's closing balance.
+    """
+    years: set[int] = set()
+    for match in _SERIES_SPAN.finditer(text):
+        first, last = int(match.group(1)), int(match.group(2))
+        years.update(range(first, last + 1) if first < last else (first, last))
+    for match in PERIOD_REGEX.finditer(_SERIES_SPAN.sub(" ", text)):
+        if match.group("opening"):
+            years.add(int(match.group("open_year")) - 1)
+        else:
+            years.add(int(match.group("close_date") or match.group("close_long") or match.group("plain")))
+    return years
+
+
+def _check_series(
+    program: Program,
+    groups: List[List[ProgramStep]],
+    question: str,
+    checks: List[VerificationCheck],
+    errors: List[str],
+) -> None:
+    """Re-read the question for the years and the kind of an aggregate over several years (P4.2)."""
+    text = re.sub(r"\s+", " ", question.lower())
+    final = program.step(program.final_step_id)
+
+    asked = _question_series_years(text)
+    read = [group[0].year for group in groups]
+    if not asked:
+        checks.append(VerificationCheck(
+            check_name="program_series_years", status=CheckStatus.NOT_RUN, severity=CheckSeverity.CRITICAL,
+            message="No year was read from the question; the years of the series are not checked.",
+        ))
+    else:
+        _check(
+            "program_series_years",
+            set(read) == asked and len(read) == len(asked),
+            f"Question asks for the fiscal years {sorted(asked)} (an opening balance as the prior year end); "
+            f"the program reads {sorted(read)}.",
+            checks, errors,
+        )
+
+    kinds = [kind for kind, words in _SERIES_KINDS if words.search(text)]
+    if not kinds and _SERIES_SUM.search(text):
+        kinds = ["sum"]
+    if not kinds:
+        checks.append(VerificationCheck(
+            check_name="program_series_kind", status=CheckStatus.NOT_RUN, severity=CheckSeverity.CRITICAL,
+            message=f"The question names no aggregate (highest, lowest, mean or sum); {final.op} is not checked.",
+        ))
+        return
+    if len(kinds) > 1:
+        _check(
+            "program_series_kind", False,
+            f"The question names several aggregates {kinds}; the program computes only {final.op}.",
+            checks, errors,
+        )
+        return
+    expected = kinds[0]
+    if _SERIES_WHICH.search(text):
+        expected = {"max": "argmax", "min": "argmin"}.get(expected, f"which year of {expected}")
+    _check(
+        "program_series_kind",
+        final.op == expected,
+        f"The question asks for {expected}; the program computes {final.op}.",
+        checks, errors,
+    )
+
+
 def _check_selection(
     program: Program, result: FinancialResult, values: Dict[str, float], checks: List[VerificationCheck], errors: List[str]
 ) -> None:
     """For "which one" programs: the named label and the units behind the comparison (P4.1)."""
     step = program.step(program.final_step_id)
-    if step.op not in SELECTION_OPERATIONS:
+    if step.op not in SELECTION_OPERATIONS and not (step.op in ("max", "min") and step.labels):
         return
     expected = _expected_label(step, values)
     _check(
@@ -562,6 +656,19 @@ def verify_program(
     final = program.step(program.final_step_id)
     if final.op in SELECTION_OPERATIONS:
         _check_selection_question(final, program, question, opening_years, checks, errors)
+    elif final.op in ("max", "min") and final.labels:
+        _check_label_facts(final, program, opening_years, checks, errors)
+    groups = series_operands(program)
+    if groups is not None:
+        _check_series(program, groups, question, checks, errors)
+        unknown = [fact.fact_id for fact in result.inputs if fact.unit_status == "unknown"]
+        _check(
+            "program_series_units",
+            not unknown,
+            "Every year's amount has a known unit scale." if not unknown
+            else f"Facts with an unknown unit scale cannot be aggregated: {unknown}.",
+            checks, errors,
+        )
 
     # Independent re-read of the question, not of the program it produced.
     asked_tickers = set(extract_all_tickers(question))
