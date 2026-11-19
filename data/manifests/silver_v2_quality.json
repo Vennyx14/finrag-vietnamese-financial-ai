@@ -274,7 +274,7 @@
       "split": "dev_v0",
       "question_origin": "authored",
       "expected": "REFUSE_UNSUPPORTED",
-      "status": "SUCCESS",
+      "status": "WARNING",
       "outcome": "CORRECT"
     },
     {
