@@ -316,6 +316,14 @@ class TestBuildProgram:
         program = build_program(plan("argmax", ["total_assets"], ["ZQX"], [(2023, "end"), (2024, "end")]), QA)
         assert program.steps[-1].labels == ["2023", "2024"]
 
+    def test_which_period_labels_keep_an_opening_balance_apart(self):
+        # P4.2 review: the opening and the closing balance of 2024 must not both read "2024".
+        program = build_program(
+            plan("argmax", ["total_assets"], ["ZQX"], [(2024, "start"), (2024, "end")]),
+            "Thời điểm nào ZQX có tổng tài sản cao nhất, đầu năm 2024 hay cuối năm 2024?",
+        )
+        assert program.steps[-1].labels == ["đầu năm 2024", "cuối năm 2024"]
+
 
 class TestIndependentChecks:
     """P3.3: checks that re-read the question, never the LLM's reading of it."""

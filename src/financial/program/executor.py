@@ -21,7 +21,13 @@ from src.financial.program.income_identity import (
     signed_reading_note,
     working_value,
 )
-from src.financial.program.models import Program, ProgramStep, SELECTION_OPERATIONS, series_operands
+from src.financial.program.models import (
+    Program,
+    ProgramStep,
+    SELECTION_OPERATIONS,
+    series_operands,
+    series_problem,
+)
 from src.financial.reasoning import AmbiguousFactError, FinancialReasoningEngine, MissingFactError, ReasoningError
 from src.financial.result import CalculationStep, ExecutionTrace, FinancialResult, fact_to_evidence
 from src.pipeline.query import FinancialQuery
@@ -58,15 +64,25 @@ def selection_winners(values: List[float], highest: bool) -> List[int]:
 LABELLED_EXTREMES = SELECTION_OPERATIONS | {"max", "min"}
 
 
+def period_phrase(label: str) -> str:
+    """A series label as text: "2024" is "năm 2024"; "đầu năm 2024" already names its date."""
+    return f"năm {label}" if label.isdigit() else label
+
+
 def _selection_label(step: ProgramStep, values: List[float], warnings: List[str], series: bool) -> Optional[str]:
     highest = step.op in ("argmax", "max")
     winners = selection_winners(values, highest)
     if len(winners) == 1:
         return step.labels[winners[0]]
     tied = " và ".join(step.labels[i] for i in winners)
-    if series:
+    if series and all(step.labels[i].isdigit() for i in winners):
         warnings.append(
             f"Giá trị {'cao' if highest else 'thấp'} nhất của các năm {tied} bằng nhau, nên không nêu một năm duy nhất."
+        )
+    elif series:
+        # Labels that name a balance date ("đầu năm 2024", "cuối năm 2024"), P4.2 review.
+        warnings.append(
+            f"Giá trị {'cao' if highest else 'thấp'} nhất tại {tied} bằng nhau, nên không nêu một thời điểm duy nhất."
         )
     else:
         warnings.append(f"Giá trị của {tied} bằng nhau, nên không có lựa chọn nào {'cao' if highest else 'thấp'} hơn.")
@@ -89,6 +105,24 @@ SERIES_GAP_REASONS = {
     "conflict": "các bảng báo cáo ghi những giá trị khác nhau",
     "unknown_unit": "không xác định được đơn vị của số liệu",
 }
+
+
+class SeriesPeriodError(ReasoningError):
+    """The periods of a multi-year question do not each read the item at its own year (P4.2 review).
+
+    For example "cuối năm 2021" and "đầu năm 2022" are one balance. Nothing is read or
+    computed; the message is Vietnamese and names the periods.
+    """
+
+
+SERIES_REPEAT_MESSAGE = (
+    "Không trả lời được vì {periods} là cùng một số liệu (số cuối năm tài chính {year}; số đầu năm "
+    "là số cuối năm trước). Hệ thống không tính một số liệu hai lần trong cùng một phép tính."
+)
+SERIES_SHAPE_MESSAGE = (
+    "Không trả lời được vì phép tính không đọc mỗi thời điểm của chuỗi năm đúng một lần cho cùng "
+    "một khoản mục."
+)
 
 
 def _compute(step: ProgramStep, values: List[float], warnings: List[str]) -> float:
@@ -142,12 +176,25 @@ class ProgramExecutor:
         return self.engine.resolve_fact(step.ticker, step.year, step.item, step.statement_scope, step.report_year)
 
     def _resolve_series(self, program: Program, groups: List[List[ProgramStep]]) -> Dict[str, RetrievalResult]:
-        """Read every year before computing; any year without a usable fact refuses the question."""
+        """Read every year before computing; any year without a usable fact refuses the question.
+
+        A series that reads one balance twice, or is otherwise malformed, is refused first.
+        """
         final = program.step(program.final_step_id)
+        labelled = len(final.labels) == len(groups)
+        problem = series_problem(program, groups)
+        if problem == "repeated":
+            years = [group[0].year for group in groups]
+            year = next(year for year in years if years.count(year) > 1)
+            named = [period_phrase(label) for label, read in zip(final.labels, years) if read == year] if labelled else []
+            periods = " và ".join(named) if named else "các thời điểm câu hỏi nêu"
+            raise SeriesPeriodError(SERIES_REPEAT_MESSAGE.format(periods=periods, year=year))
+        if problem is not None:
+            raise SeriesPeriodError(SERIES_SHAPE_MESSAGE)
         facts: Dict[str, RetrievalResult] = {}
         gaps: List[str] = []
         for index, group in enumerate(groups):
-            year = final.labels[index] if len(final.labels) == len(groups) else str(group[0].year)
+            when = period_phrase(final.labels[index]) if labelled else f"năm {group[0].year}"
             for step in group:
                 reason = None
                 try:
@@ -162,7 +209,7 @@ class ProgramExecutor:
                         reason = "unknown_unit"
                 if reason is not None:
                     name = display_name(step.item, self.engine.registry)
-                    gaps.append(f"{name} của {step.ticker} năm {year} ({SERIES_GAP_REASONS[reason]})")
+                    gaps.append(f"{name} của {step.ticker} {when} ({SERIES_GAP_REASONS[reason]})")
         if gaps:
             raise SeriesGapError(SERIES_GAP_MESSAGE.format(gaps="; ".join(gaps)))
         return facts

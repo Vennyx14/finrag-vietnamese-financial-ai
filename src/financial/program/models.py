@@ -72,11 +72,22 @@ def operand_lookups(program: Program, step_id: str) -> List[ProgramStep]:
     return [lookup for operand in step.operands for lookup in operand_lookups(program, operand)]
 
 
-def series_operands(program: Program) -> Optional[List[List[ProgramStep]]]:
-    """Lookups per operand when the final step aggregates one company over several years.
+def _operand_shape(program: Program, step_id: str) -> tuple:
+    """The items and operations under an operand, without its company or years."""
+    step = program.step(step_id)
+    if step.op == "lookup":
+        return (step.item,)
+    return (step.op, *(_operand_shape(program, operand) for operand in step.operands))
 
-    Each operand must read one fiscal year and the years must differ (P4.2). A composite
-    item of one year (two lines added) or a comparison of companies is not a series: None.
+
+def series_operands(program: Program) -> Optional[List[List[ProgramStep]]]:
+    """Lookups per operand when the final step aggregates one company at several periods (P4.2).
+
+    The operands read the same item, or more than one fiscal year between them. A composite
+    item of one year (different lines added) or a comparison of companies is not a series:
+    None. A malformed series is still returned, for example "cuối năm 2021" and "đầu năm 2022",
+    which read the same balance, so the executor and the verifier refuse it (series_problem)
+    instead of skipping their series guards (P4.2 review).
     """
     final = program.step(program.final_step_id)
     if final.op not in SERIES_OPERATIONS or len(final.operands) < 2:
@@ -84,12 +95,27 @@ def series_operands(program: Program) -> Optional[List[List[ProgramStep]]]:
     groups = [operand_lookups(program, operand) for operand in final.operands]
     if len({lookup.ticker for group in groups for lookup in group}) != 1:
         return None
+    same_item = len({_operand_shape(program, operand) for operand in final.operands}) == 1
+    several_years = len({lookup.year for group in groups for lookup in group}) > 1
+    return groups if same_item or several_years else None
+
+
+def series_problem(program: Program, groups: List[List[ProgramStep]]) -> Optional[str]:
+    """Why a series cannot be computed, or None when each operand reads the item at its own year.
+
+    "items": the operands read different items; "years": an operand reads several fiscal
+    years; "repeated": two operands read the same fiscal year, so one balance would count
+    twice (an opening balance is the prior year's closing balance).
+    """
+    final = program.step(program.final_step_id)
+    if len({_operand_shape(program, operand) for operand in final.operands}) != 1:
+        return "items"
     years = [{lookup.year for lookup in group} for group in groups]
     if any(len(group_years) != 1 for group_years in years):
-        return None
+        return "years"
     if len({next(iter(group_years)) for group_years in years}) != len(groups):
-        return None
-    return groups
+        return "repeated"
+    return None
 
 
 class PlanPeriod(BaseModel):

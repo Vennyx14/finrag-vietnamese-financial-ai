@@ -31,7 +31,7 @@ from src.application.models import (
 from src.financial.calculator import InvalidNumericValueError, UnitMismatchError, ZeroDenominatorError
 from src.financial.metrics import MetricRegistry, default_metric_registry
 from src.financial.program.catalog import build_extended_registry
-from src.financial.program.executor import ProgramExecutor, SeriesGapError
+from src.financial.program.executor import ProgramExecutor, SeriesGapError, SeriesPeriodError
 from src.financial.program.grounding import check_plan, gate_reason
 from src.financial.program.income_identity import (
     EXPENSE_LINE_CODE,
@@ -514,12 +514,15 @@ class FinRAGApplication:
             res = self.program_executor.run(program)
         except IdentityRefusal as e:
             return self._identity_refusal(e, raw_query, resolved_dto, t0, planner)
-        except SeriesGapError as e:
-            # A year of a multi-year question has no usable fact; the reason names it (P4.2).
+        except (SeriesGapError, SeriesPeriodError) as e:
+            # A year of a multi-year question has no usable fact, or two of its periods are one
+            # balance; the reason names them (P4.2).
             return FinRAGResponse(
                 query=raw_query,
                 status=ResponseStatus.ERROR,
-                error_category=ErrorCategory.DATA_NOT_FOUND,
+                error_category=(
+                    ErrorCategory.USER_INPUT_ERROR if isinstance(e, SeriesPeriodError) else ErrorCategory.DATA_NOT_FOUND
+                ),
                 error_message=str(e),
                 resolution=resolved_dto,
                 planner=planner,

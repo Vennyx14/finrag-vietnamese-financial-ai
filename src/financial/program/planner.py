@@ -5,7 +5,7 @@ period, a catalog line, an operation, or an allowlisted filler. Any leftover wor
 means the question asks for something else, so no program is made.
 """
 
-from typing import List, NamedTuple, Optional, Tuple
+from typing import List, NamedTuple, Optional, Sequence, Tuple
 import re
 
 from src.financial.program.catalog import (
@@ -251,6 +251,14 @@ def _read_items(text: str) -> Tuple[List[str], str]:
     return items, text
 
 
+def without_item_names(text: str) -> str:
+    """Normalized text with every catalog item name and alias wording removed.
+
+    A word inside a name, such as "tổng" in "tổng tài sản", does not ask for an operation.
+    """
+    return _read_items_detail(text)[1]
+
+
 def _asks_comparison(text: str) -> bool:
     """Whether the question asks which of two is higher or lower, or says "so sánh"."""
     which_direction = WHICH_WORDS.search(text) and (HIGHER_WORDS.search(text) or DIFF_DOWN_WORDS.search(text))
@@ -356,7 +364,7 @@ def _item_unit(item: str) -> str:
 def _across(intent: Intent, item: str) -> Tuple[List[Tuple[str, Period]], List[str]]:
     """Return the (company, period) points to compare and their answer labels."""
     if len(intent.companies) == 1:
-        return [(intent.companies[0], p) for p in intent.periods], [str(p.year) for p in intent.periods]
+        return [(intent.companies[0], p) for p in intent.periods], period_labels(intent.periods, item)
     return [(c, intent.periods[0]) for c in intent.companies], list(intent.companies)
 
 
@@ -387,6 +395,18 @@ def _period_text(period: Period, item: str) -> str:
     if period.is_opening:
         return f"đầu năm {period.year}"
     return f"{'cuối năm' if is_balance_sheet_item(item) else 'năm'} {period.year}"
+
+
+def period_labels(periods: Sequence[Period], item: str) -> List[str]:
+    """Answer labels for one company's periods.
+
+    The year alone ("2024") when every period is a year end. When an opening balance is among
+    them, each label names its balance date ("đầu năm 2024", "cuối năm 2024"), so the two
+    balances of one year stay apart in the answer and in a tie (P4.2 review).
+    """
+    if any(period.is_opening for period in periods):
+        return [_period_text(period, item) for period in periods]
+    return [str(period.year) for period in periods]
 
 
 def _range_ends(periods: List[Period]) -> Optional[List[Period]]:

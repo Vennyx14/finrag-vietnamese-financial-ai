@@ -6,7 +6,7 @@ import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from src.financial.metrics import _DEFAULT_METRICS
-from src.financial.program.catalog import LINE_ITEMS
+from src.financial.program.catalog import LINE_ITEMS, is_balance_sheet_item
 from src.financial.program.executor import lookup_value
 from src.financial.program.income_identity import (
     identity_check,
@@ -20,8 +20,9 @@ from src.financial.program.models import (
     ProgramStep,
     operand_lookups,
     series_operands,
+    series_problem,
 )
-from src.financial.program.planner import PERIOD_REGEX
+from src.financial.program.planner import PERIOD_REGEX, TOTAL_BEFORE_ITEM, normalize_spelling, without_item_names
 from src.financial.result import FinancialResult
 from src.financial.verification import (
     CheckSeverity,
@@ -85,12 +86,25 @@ _ASKS_HIGHER = re.compile(r"\b(cao hơn|lớn hơn|nhiều hơn|cao nhất|lớn
 _ASKS_LOWER = re.compile(r"\b(thấp hơn|nhỏ hơn|bé hơn|ít hơn|kém hơn|thấp nhất|nhỏ nhất|ít nhất)\b")
 
 
+_OPENING_LABEL = re.compile(r"đầu năm ((?:19|20)\d{2})")
+_YEAR_END_LABEL = re.compile(r"(?:(?:cuối )?năm )?((?:19|20)\d{2})")
+
+
 def _label_fits(label: str, lookup: ProgramStep, opening_years: set[int]) -> bool:
-    """A company label names the lookup's company; a year label names its balance date."""
-    if label.isdigit():
-        year = int(label)
-        # An explicitly requested opening balance carries over the prior year's closing balance.
-        return lookup.year == year or (year in opening_years and lookup.year == year - 1)
+    """A company label names the lookup's company; a period label names its balance date.
+
+    "2024", "năm 2024" and "cuối năm 2024" name fiscal year 2024 (its year end). "đầu năm 2024"
+    names the year-end 2023 balance, and only when the question asks for that opening balance.
+    A bare year never stands for an opening balance, so the two balances of one year cannot
+    share a label (P4.2 review).
+    """
+    opening = _OPENING_LABEL.fullmatch(label)
+    if opening:
+        year = int(opening.group(1))
+        return year in opening_years and lookup.year == year - 1
+    year_end = _YEAR_END_LABEL.fullmatch(label)
+    if year_end:
+        return lookup.year == int(year_end.group(1))
     return lookup.ticker == label
 
 
@@ -131,24 +145,31 @@ def _check_selection_question(
 def _check_label_facts(
     step: ProgramStep, program: Program, opening_years: set[int], checks: List[VerificationCheck], errors: List[str]
 ) -> None:
-    """Each answer label names the company or year of the facts under its operand."""
+    """Each answer label names the company or period of the facts under its operand, once."""
     mismatched = [
         label
         for operand, label in zip(step.operands, step.labels)
         if not all(_label_fits(label, lookup, opening_years) for lookup in operand_lookups(program, operand))
     ]
+    repeated = sorted({label for label in step.labels if step.labels.count(label) > 1})
+    if mismatched:
+        message = f"Labels {mismatched} do not name the facts under their operands."
+    elif repeated:
+        message = f"Labels {repeated} name more than one operand, so the answer cannot name one."
+    else:
+        message = "Each label names the company or period of the facts under its operand."
     _check(
         "program_selection_label_facts",
-        len(step.labels) == len(step.operands) and not mismatched,
-        "Each label names the company or year of the facts under its operand."
-        if not mismatched else f"Labels {mismatched} do not name the facts under their operands.",
+        len(step.labels) == len(step.operands) and not mismatched and not repeated,
+        message,
         checks, errors,
     )
 
 
 # P4.2: words the verifier reads from the question for an aggregate over several years. They
-# are kept apart from the planner's lists. "tổng" is also part of item names ("tổng tài sản"),
-# so it is read as a sum only when no other aggregate is named.
+# are kept apart from the planner's lists. They are read outside the catalog item names, since
+# "tổng" is part of names such as "tổng tài sản" (P4.2 review), and "tổng" is read as a sum only
+# when no other aggregate is named.
 _SERIES_KINDS = (
     ("max", re.compile(r"\b(cao nhất|lớn nhất|nhiều nhất)\b")),
     ("min", re.compile(r"\b(thấp nhất|nhỏ nhất|ít nhất)\b")),
@@ -180,6 +201,25 @@ def _question_series_years(text: str) -> set[int]:
     return years
 
 
+_SERIES_PROBLEMS = {
+    "items": "The operands of the series read different items.",
+    "years": "An operand of the series reads several fiscal years.",
+    "repeated": "Two operands read the same fiscal year (an opening balance is the prior year end), "
+    "so one balance would be counted twice.",
+}
+
+
+def _series_sum_cue(text: str, groups: List[List[ProgramStep]]) -> bool:
+    """Whether the question asks for a sum with a word outside the catalog item names.
+
+    For year-end balances the word must also stand apart from the name: "tổng vốn chủ sở hữu"
+    names the item and does not ask to add the balances of several years (K48).
+    """
+    if any(is_balance_sheet_item(lookup.item) for group in groups for lookup in group):
+        text = TOTAL_BEFORE_ITEM.sub(" ", text)
+    return bool(_SERIES_SUM.search(without_item_names(text)))
+
+
 def _check_series(
     program: Program,
     groups: List[List[ProgramStep]],
@@ -188,8 +228,16 @@ def _check_series(
     errors: List[str],
 ) -> None:
     """Re-read the question for the years and the kind of an aggregate over several years (P4.2)."""
-    text = re.sub(r"\s+", " ", question.lower())
+    text = normalize_spelling(re.sub(r"\s+", " ", question))
     final = program.step(program.final_step_id)
+
+    problem = series_problem(program, groups)
+    _check(
+        "program_series_periods",
+        problem is None,
+        _SERIES_PROBLEMS.get(problem, "Each operand reads the one item at its own fiscal year."),
+        checks, errors,
+    )
 
     asked = _question_series_years(text)
     read = [group[0].year for group in groups]
@@ -207,9 +255,19 @@ def _check_series(
             checks, errors,
         )
 
-    kinds = [kind for kind, words in _SERIES_KINDS if words.search(text)]
-    if not kinds and _SERIES_SUM.search(text):
+    outside_items = without_item_names(text)
+    kinds = [kind for kind, words in _SERIES_KINDS if words.search(outside_items)]
+    if not kinds and _series_sum_cue(text, groups):
         kinds = ["sum"]
+    if not kinds and final.op == "sum":
+        # Adding the years is never a default: "Tổng tài sản" names one item (P4.2 review, K48).
+        _check(
+            "program_series_kind", False,
+            "The question names no sum outside the item names (for year-end balances, none apart "
+            "from the name); the program adds the years.",
+            checks, errors,
+        )
+        return
     if not kinds:
         checks.append(VerificationCheck(
             check_name="program_series_kind", status=CheckStatus.NOT_RUN, severity=CheckSeverity.CRITICAL,

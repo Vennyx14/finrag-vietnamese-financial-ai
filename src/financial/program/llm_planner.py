@@ -36,7 +36,7 @@ from src.financial.program.catalog import (
     is_balance_sheet_item,
 )
 from src.financial.program.models import ALLOWED_OPERATIONS, LLMPlan, LLMRefusal, PlanPeriod, Program
-from src.financial.program.planner import Period, _Builder, _item_unit, alias_assumptions
+from src.financial.program.planner import Period, _Builder, _item_unit, alias_assumptions, period_labels
 from src.nlp.llm import LLMError, LLMProvider
 from src.pipeline.query import extract_all_tickers, extract_fiscal_years, extract_statement_scope
 
@@ -289,7 +289,7 @@ def build_program(plan: LLMPlan, question: str) -> Program:
     if operation == "pct_change":
         return builder.program(builder.add("pct_change", operands=operands), f"Tăng trưởng {label}", "ratio")
     if operation in ("argmax", "argmin"):
-        labels = list(plan.companies) if len(plan.companies) > 1 else [str(period.year) for period in plan.periods]
+        labels = list(plan.companies) if len(plan.companies) > 1 else period_labels([p for _, p in points], item)
         final = builder.add(operation, operands=operands, labels=labels)
         return builder.program(final, f"Lựa chọn theo {label}", _item_unit(item))
     if operation in ("max", "min"):

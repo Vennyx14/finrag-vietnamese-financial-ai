@@ -23,8 +23,9 @@ import pytest
 from scripts.make_mini_fixture import build_mini_facts
 from src.application.models import ErrorCategory, ResponseStatus
 from src.application.service import FinRAGApplication
+import src.financial.program.executor as executor_module
 from src.financial.program.llm_planner import SYSTEM_PROMPT
-from src.financial.program.models import Program, ProgramStep
+from src.financial.program.models import Program, ProgramStep, series_operands
 from src.financial.program.planner import plan_question
 from src.financial.program.verifier import verify_program
 from src.financial.result import FinancialResult
@@ -340,3 +341,130 @@ class TestVerifier:
 class TestLayer3IsUnchanged:
     def test_prompt_is_unchanged(self):
         assert hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest() == PROMPT_SHA256
+
+
+# --- Cross-vendor review of P4.2 (round 1), findings 1-3 ------------------------------------
+
+REPEATED_EQUITY = "Vốn chủ sở hữu trung bình của ZQX tại cuối năm 2021, đầu năm 2022 và cuối năm 2023 là bao nhiêu?"
+REPEATED_ASSETS = "Tổng tài sản trung bình của ZQX tại cuối năm 2021, đầu năm 2022 và cuối năm 2023 là bao nhiêu?"
+
+
+class TestRepeatedBalanceDate:
+    """Finding 1: "cuối năm 2021" and "đầu năm 2022" are one balance. Such a series is
+    refused with a Vietnamese reason, and it never skips the gap and unit guards."""
+
+    def test_a_repeated_balance_date_is_still_a_series(self):
+        program = program_of(REPEATED_ASSETS)
+        assert lookup_years(program) == [2021, 2021, 2023]
+        assert series_operands(program) is not None
+
+    def test_a_composite_item_of_one_year_is_not_a_series(self):
+        program = program_of("Nợ vay của ZQX năm 2024 là bao nhiêu?")
+        assert final(program).op == "sum"
+        assert series_operands(program) is None
+
+    @pytest.mark.parametrize("question", [REPEATED_EQUITY, REPEATED_ASSETS])
+    def test_ask_refuses_and_names_the_repeated_balance(self, app, question):
+        response = app.ask(question)
+        assert response.status == ResponseStatus.ERROR
+        assert response.error_category == ErrorCategory.USER_INPUT_ERROR
+        assert response.calculation is None
+        assert "cuối năm 2021" in response.error_message
+        assert "đầu năm 2022" in response.error_message
+        assert "No " not in response.error_message
+
+    def test_executor_refuses_before_it_averages_an_unknown_unit(self, app):
+        # End 2021 equity has no unit; it must never be averaged (Codex probe).
+        with pytest.raises(executor_module.SeriesPeriodError):
+            app.program_executor.run(program_of(REPEATED_EQUITY))
+
+    def test_verifier_rejects_a_repeated_balance_even_without_the_executor_guard(self, app, monkeypatch):
+        program = program_of(REPEATED_EQUITY)
+        # The old executor path: no series guard at all.
+        monkeypatch.setattr(executor_module, "series_operands", lambda _program: None)
+        result = app.program_executor.run(program)
+        verdict = verify_program(program, result, REPEATED_EQUITY)
+        statuses = {c.check_name: c.status for c in verdict.checks}
+        assert statuses["program_series_periods"] == CheckStatus.FAIL
+        assert statuses["program_series_units"] == CheckStatus.FAIL
+        assert verdict.status.value == "REJECTED"
+
+
+OPENING_AND_CLOSING = "Tổng tài sản cao nhất của ZQX tại đầu năm 2024 và cuối năm 2024 là bao nhiêu?"
+
+
+class TestPeriodPointLabels:
+    """Finding 2: the opening and the closing balance of one year are named apart."""
+
+    def test_labels_keep_the_period_point(self):
+        program = program_of(OPENING_AND_CLOSING)
+        assert final(program).labels == ["đầu năm 2024", "cuối năm 2024"]
+        assert lookup_years(program) == [2023, 2024]
+
+    def test_the_answer_names_the_balance_date(self, app):
+        # Opening 2024 = end 2023 (800bn); end 2024 = 1,000bn.
+        response = app.ask(OPENING_AND_CLOSING.replace("cao nhất", "thấp nhất"))
+        assert response.calculation.value == 800 * BN
+        assert response.calculation.answer_label == "đầu năm 2024"
+        assert check(response, "program_selection_label_facts").status == CheckStatus.PASS
+
+    def test_a_tie_names_both_balance_dates(self, app):
+        # Opening 2022 = end 2021 (1,000bn) = end 2024.
+        response = app.ask("Tổng tài sản cao nhất của ZQX tại đầu năm 2022 và cuối năm 2024 là bao nhiêu?")
+        assert response.calculation.value == 1_000 * BN
+        assert response.calculation.answer_label is None
+        assert any(
+            "bằng nhau" in w and "đầu năm 2022" in w and "cuối năm 2024" in w for w in response.verification.warnings
+        )
+
+    def test_verifier_fails_labels_that_drop_the_period_point(self, app):
+        program = program_of(OPENING_AND_CLOSING)
+        year_only = final(program).model_copy(update={"labels": ["2024", "2024"]})
+        tampered = program.model_copy(update={"steps": [*program.steps[:-1], year_only]})
+        verdict = verify_program(tampered, _result_for(tampered, app), OPENING_AND_CLOSING)
+        facts = next(c for c in verdict.checks if c.check_name == "program_selection_label_facts")
+        assert facts.status == CheckStatus.FAIL
+        assert verdict.status.value == "REJECTED"
+
+    def test_verifier_fails_an_opening_label_the_question_does_not_name(self, app):
+        question = "Tổng tài sản cao nhất của ZQX tại cuối năm 2023 và cuối năm 2024 là bao nhiêu?"
+        program = program_of(question)
+        renamed = final(program).model_copy(update={"labels": ["đầu năm 2024", "2024"]})
+        tampered = program.model_copy(update={"steps": [*program.steps[:-1], renamed]})
+        verdict = verify_program(tampered, _result_for(tampered, app), question)
+        facts = next(c for c in verdict.checks if c.check_name == "program_selection_label_facts")
+        assert facts.status == CheckStatus.FAIL
+
+
+class TestSumCueOutsideItemNames:
+    """Finding 3: "tổng" inside an item name ("Tổng tài sản"), or right before a balance's name
+    (K48), does not ask to add the years."""
+
+    @pytest.mark.parametrize(
+        "question, injected",
+        [
+            (
+                "Tổng tài sản của ZQX các năm 2022, 2023 và 2024 là bao nhiêu?",
+                "Tổng tài sản của ZQX các năm 2022, 2023 và 2024 cộng lại là bao nhiêu?",
+            ),
+            (
+                "Tổng vốn chủ sở hữu của ZQX các năm 2023 và 2024 là bao nhiêu?",
+                "Vốn chủ sở hữu của ZQX các năm 2023 và 2024 cộng lại là bao nhiêu?",
+            ),
+        ],
+    )
+    def test_an_injected_sum_of_balances_is_rejected(self, app, question, injected):
+        assert plan_question(question) is None  # K48
+        program = program_of(injected)
+        assert final(program).op == "sum"
+        verdict = verify_program(program, _result_for(program, app), question)
+        kind = next(c for c in verdict.checks if c.check_name == "program_series_kind")
+        assert kind.status == CheckStatus.FAIL
+        assert verdict.status.value == "REJECTED"
+
+    def test_a_separate_sum_word_still_passes(self, app):
+        question = "Tổng tài sản của ZQX các năm 2022, 2023 và 2024 cộng lại là bao nhiêu?"
+        program = program_of(question)
+        verdict = verify_program(program, _result_for(program, app), question)
+        kind = next(c for c in verdict.checks if c.check_name == "program_series_kind")
+        assert kind.status == CheckStatus.PASS
