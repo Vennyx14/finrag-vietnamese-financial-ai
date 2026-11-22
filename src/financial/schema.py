@@ -8,6 +8,12 @@ from enum import Enum
 from typing import Any, List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+# Statement families. Circular 200/133 statements carry line codes; credit institutions
+# (banks and finance companies, Thông tư 49/2014/TT-NHNN forms) do not. Only Circular 200
+# facts reach the existing answer paths (src/retrieval/engine.py).
+SCHEMA_FAMILY_CIRCULAR_200 = "circular_200"
+SCHEMA_FAMILY_CREDIT_INSTITUTION = "credit_institution"
+
 
 class DocumentRecord(BaseModel):
     """Structured representation of an annual financial report document."""
@@ -23,6 +29,14 @@ class DocumentRecord(BaseModel):
     )
     source_path: str = Field(..., description="Relative or absolute path to source text file")
     filename: str = Field(..., description="Source filename")
+    schema_family: str = Field(
+        default=SCHEMA_FAMILY_CIRCULAR_200,
+        description="Statement family: 'circular_200' or 'credit_institution'",
+    )
+    scope_source: str = Field(
+        default="file_name",
+        description="Where statement_scope was read: 'file_name', or 'content' when the file name names no scope",
+    )
 
     @field_validator("document_id", "ticker", "source_path", "filename")
     @classmethod
@@ -132,6 +146,30 @@ class FinancialFact(BaseModel):
     is_comparative: Optional[bool] = Field(
         default=None,
         description="True if fact is from a comparative period",
+    )
+    schema_family: str = Field(
+        default=SCHEMA_FAMILY_CIRCULAR_200,
+        description="Statement family; only 'circular_200' facts reach the answer paths",
+    )
+    printed_code: Optional[str] = Field(
+        default=None,
+        description="Section code printed on a credit-institution row ('VI', '1', 'X.1'); not a line code",
+    )
+    bank_item: Optional[str] = Field(
+        default=None,
+        description="Allowlisted credit-institution item key (src/ingestion/credit_institution.py), if any",
+    )
+    sign_convention: Optional[str] = Field(
+        default=None,
+        description="How the income statement prints expenses: 'expenses_in_parentheses' or 'expenses_positive'",
+    )
+    signed_value: Optional[float] = Field(
+        default=None,
+        description="For keyed rows: value with the sign it contributes to its total (expenses negative)",
+    )
+    raw_value_str: Optional[str] = Field(
+        default=None,
+        description="The cell text exactly as printed (credit-institution facts)",
     )
 
     @field_validator("fact_id", "document_id", "ticker", "table_id", "row_id", "source_path")

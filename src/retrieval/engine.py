@@ -9,10 +9,28 @@ from typing import FrozenSet, List, Optional
 
 import pandas as pd
 
+from src.financial.schema import SCHEMA_FAMILY_CIRCULAR_200
 from src.pipeline.query import FinancialQuery, parse_query
 from src.retrieval.bm25 import BM25FactRetriever
 from src.retrieval.metadata import filter_facts
 from src.retrieval.ranking import RetrievalResult
+
+
+def answerable_facts(facts_df: Optional[pd.DataFrame]) -> Optional[pd.DataFrame]:
+    """Keep the facts the answer paths may use: Circular 200 statements only.
+
+    Credit-institution facts (banks, schema_family 'credit_institution') have no
+    Circular 200 line codes and no catalog, resolution or identity checks yet, so
+    no existing path may select them. A frame without the column predates the
+    field and is all Circular 200.
+    """
+    if facts_df is None or "schema_family" not in facts_df.columns:
+        return facts_df
+    family = facts_df["schema_family"]
+    keep = family.isna() | (family == SCHEMA_FAMILY_CIRCULAR_200)
+    if keep.all():
+        return facts_df
+    return facts_df.loc[keep].reset_index(drop=True)
 
 
 class FinancialFactRetriever:
@@ -23,14 +41,16 @@ class FinancialFactRetriever:
         2. Build ephemeral BM25 index over filtered candidates
         3. Run BM25 search with query search_text
         4. Return top-k ranked evidence with provenance
+
+    Only Circular 200 facts are held (``answerable_facts``).
     """
 
     def __init__(self, facts_df: Optional[pd.DataFrame] = None):
-        self._facts_df: Optional[pd.DataFrame] = facts_df
+        self._facts_df: Optional[pd.DataFrame] = answerable_facts(facts_df)
 
     def load_facts(self, parquet_path: Path) -> None:
         """Load financial facts from a Parquet file."""
-        self._facts_df = pd.read_parquet(parquet_path)
+        self._facts_df = answerable_facts(pd.read_parquet(parquet_path))
 
     @property
     def total_facts(self) -> int:

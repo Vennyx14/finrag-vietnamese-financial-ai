@@ -13,7 +13,18 @@ from typing import Any, Dict, List, Optional, Set
 
 import pandas as pd
 
-from src.financial.schema import DocumentRecord, FinancialFact, TableRecord
+from src.financial.schema import (
+    SCHEMA_FAMILY_CREDIT_INSTITUTION,
+    DocumentRecord,
+    FinancialFact,
+    TableRecord,
+)
+from src.ingestion.credit_institution import (
+    CreditInstitutionExtraction,
+    extract_credit_institution_facts,
+    is_credit_institution,
+    mark_duplicate_documents,
+)
 from src.ingestion.fact_extractor import (
     apply_document_unit_fallback,
     extract_facts_from_table,
@@ -87,6 +98,7 @@ def run_pipeline(
     scope_counter: Counter = Counter()
     seen_fact_ids: Set[str] = set()
     all_facts: List[Dict[str, Any]] = []
+    bank_extractions: List[CreditInstitutionExtraction] = []
 
     # Open streaming file writers
     with docs_jsonl_path.open("w", encoding="utf-8") as docs_file, \
@@ -116,17 +128,21 @@ def run_pipeline(
             docs_processed += 1
             unique_tickers.add(doc_record.ticker)
             years_counter[doc_record.year] += 1
-            scope_counter[doc_record.statement_scope] += 1
-            docs_file.write(doc_record.model_dump_json() + "\n")
 
             has_table_in_doc = False
             doc_facts: List[FinancialFact] = []
+            # Banks report on credit-institution forms without Circular 200 line codes;
+            # their face statements are read per document after all tables are parsed.
+            credit_institution = is_credit_institution(doc_record.ticker)
+            bank_tables: Dict[int, List[Optional[TableRecord]]] = {}
 
             # 3. Table extraction & parsing
             for page_num, page_text in pages:
                 raw_tables = extract_table_blocks(page_text)
                 if raw_tables:
                     has_table_in_doc = True
+                    if credit_institution:
+                        bank_tables[page_num] = [None] * len(raw_tables)
 
                 for t_idx, raw_html in enumerate(raw_tables):
                     try:
@@ -155,6 +171,10 @@ def run_pipeline(
                     if struct["has_line_code"]:
                         tables_with_line_codes += 1
 
+                    if credit_institution:
+                        bank_tables[page_num][t_idx] = table_record
+                        continue
+
                     # 4. Financial fact extraction
                     try:
                         extracted = extract_facts_from_table(
@@ -180,8 +200,34 @@ def run_pipeline(
                 fact.model_dump() for fact in apply_document_unit_fallback(doc_facts)
             )
 
+            if credit_institution:
+                try:
+                    extraction = extract_credit_institution_facts(doc_record, pages, bank_tables)
+                    validate_fact_collection(
+                        extraction.facts, seen_ids=seen_fact_ids, doc=extraction.document
+                    )
+                    doc_record = extraction.document
+                    bank_extractions.append(extraction)
+                    facts_extracted += len(extraction.facts)
+                except Exception as err:
+                    fact_extraction_failures.append({
+                        "document_id": doc_record.document_id,
+                        "stage": "credit_institution",
+                        "error": str(err),
+                    })
+                    doc_record = doc_record.model_copy(
+                        update={"schema_family": SCHEMA_FAMILY_CREDIT_INSTITUTION}
+                    )
+
+            scope_counter[doc_record.statement_scope] += 1
+            docs_file.write(doc_record.model_dump_json() + "\n")
+
             if has_table_in_doc:
                 docs_with_tables += 1
+
+    # Second copies of a report (``_1``/``_2`` files) are flagged once every report is read.
+    credit_institution_facts = mark_duplicate_documents(bank_extractions)
+    all_facts.extend(fact.model_dump() for fact in credit_institution_facts)
 
     # 5. Write FinancialFacts to Parquet
     if all_facts:
@@ -206,6 +252,7 @@ def run_pipeline(
         "processed_document_count": docs_processed,
         "processed_table_count": tables_processed,
         "extracted_fact_count": facts_extracted,
+        "credit_institution_fact_count": len(credit_institution_facts),
         "documents_with_tables": docs_with_tables,
         "tables_with_line_codes": tables_with_line_codes,
         "parsing_failures": len(parsing_failures),
