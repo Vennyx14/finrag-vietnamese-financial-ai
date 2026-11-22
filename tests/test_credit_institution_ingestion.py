@@ -631,6 +631,26 @@ def test_a_page_whose_unit_disagrees_with_the_report_is_flagged():
     assert {fact.unit for fact in facts if fact.page != 12} == {"triệu VND"}
 
 
+# Constructed from NVB 2023 consolidated p12: its first row stays under the misread unit line and
+# the next real rows of the same table are moved to a following page that prints no unit line, as
+# a continued statement page does. (In the corpus no table inherits a conflicting unit today.)
+NVB_2023_P13_CONTINUED = page(
+    "<table>"
+    '<tr><td>1 Vốn cua TCTD</td><td></td><td>5.571.911</td><td>5.571.911</td></tr>'
+    '<tr><td>2 Quỹ của TCTD</td><td></td><td>157.516</td><td>157.516</td></tr>'
+    "</table>",
+)
+
+
+def test_a_table_that_inherits_a_conflicting_unit_is_flagged_too():
+    facts = extract("NVB_financial_statements_2023_consolidated",
+                    {10: NVB_2023_P10, 11: NVB_2023_P11, 12: NVB_2023_P12, 13: NVB_2023_P13_CONTINUED}).facts
+    continued = [fact for fact in facts if fact.page == 13]
+    assert continued and {(fact.unit, fact.unit_status) for fact in continued} == {("VND", "inferred")}
+    assert {fact.page: fact.quality_flag for fact in facts} == {
+        10: None, 11: None, 12: "unit_conflict", 13: "unit_conflict"}
+
+
 # VIB_financial_statements_2018_consolidated, page 8 (English column titles).
 VIB_2018_P8 = page(
     "Ngân hàng Thương mại Cổ phần Quốc tế Việt Nam",

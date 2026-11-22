@@ -873,6 +873,8 @@ class _Block:
     tables: List[Tuple[TableRecord, StatementLayout, Optional[str], str]] = field(default_factory=list)
     rows: List[StatementRow] = field(default_factory=list)
     closed: bool = False
+    # table_id of a table whose unit was inherited -> table_id of the table that declared it
+    unit_sources: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -949,6 +951,8 @@ def _table_blocks(
             unit_status = "declared" if unit else "unknown"
             if unit is None and block.tables and block.tables[-1][2]:
                 unit, unit_status = block.tables[-1][2], "inferred"
+                previous_id = block.tables[-1][0].table_id
+                block.unit_sources[table.table_id] = block.unit_sources.get(previous_id, previous_id)
             rows = _read_rows(table, grid, layout, layout.header_rows, diagnostics)
             if any(_CASH_FLOW_ROW.search(_fold(row.label)) for row in rows):
                 diagnostics["cash_flow_table_skipped"] += 1  # its heading was lost (EIB 2020 separate p12)
@@ -1009,7 +1013,8 @@ def extract_credit_institution_facts(
         for row in block.rows:
             layout, unit, unit_status = layouts[id(row.table)]
             facts.extend(_row_facts(document, statement, row, layout, unit, unit_status, convention, diagnostics))
-    facts = _flag_unit_conflicts(facts, diagnostics)
+    unit_sources = {table: source for block in blocks.values() for table, source in block.unit_sources.items()}
+    facts = _flag_unit_conflicts(facts, unit_sources, diagnostics)
     facts = apply_document_unit_fallback(facts)
     if scope_conflict:
         facts = [with_flag(fact, SCOPE_CONFLICT) for fact in facts]
@@ -1084,13 +1089,17 @@ def with_flag(fact: FinancialFact, flag: str) -> FinancialFact:
     return fact.model_copy(update={"quality_flag": flag})
 
 
-def _flag_unit_conflicts(facts: List[FinancialFact], diagnostics: Counter) -> List[FinancialFact]:
+def _flag_unit_conflicts(
+    facts: List[FinancialFact], unit_sources: Dict[str, str], diagnostics: Counter,
+) -> List[FinancialFact]:
     """Flag the tables of a report whose declared unit differs from its other face tables.
 
     A report prints its face statements in one unit. When one table declares
     another (NVB 2023 consolidated p12 "Đơn vị tính: Trên đồng Việt Nam", an OCR
     misreading of "Triệu"), the tables in the minority unit are flagged; with no
-    majority every table in conflict is flagged. Amounts are never rescaled.
+    majority every table in conflict is flagged. A table that printed no unit and
+    took it from a flagged table (``unit_sources``) is flagged too. Only declared
+    units are counted, and amounts are never rescaled.
     """
     units_by_table: Dict[str, Set[str]] = {}
     for fact in facts:
@@ -1103,6 +1112,10 @@ def _flag_unit_conflicts(facts: List[FinancialFact], diagnostics: Counter) -> Li
     majority = ranked[0][0] if ranked[0][1] > ranked[1][1] else None
     conflicting = {table for table, units in units_by_table.items() if units != {majority}}
     diagnostics["unit_conflict_table"] += len(conflicting)
+    inherited = {table for table, source in unit_sources.items() if source in conflicting}
+    if inherited:
+        diagnostics["unit_conflict_inherited_table"] += len(inherited)
+        conflicting |= inherited
     return [with_flag(fact, UNIT_CONFLICT) if fact.table_id in conflicting else fact for fact in facts]
 
 
