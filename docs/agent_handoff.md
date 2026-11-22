@@ -220,6 +220,8 @@ Kiểm chứng ngày 2026-11-17, từ một phiên Claude Code gọi chính hai 
 | Codex | **có**: `codex-cli 0.169.0`, đã đăng nhập ChatGPT | **có, nhưng chỉ khi nạp rộng**: nạp mặc định cắt ở 32 KB, mất quy tắc 13. Với `-c project_doc_max_bytes=100000` nêu đúng 5 cổng và trích đúng quy tắc | Lệnh ở 8.6. Ghi file: **ghi được** (thử 2026-11-17, 8.7), **không commit được** từ sandbox |
 | Antigravity | **có**: `agy` 1.5.9 (`agy -p`), đã vào PATH người dùng | **chỉ khi được chỉ đường đọc file**: nạp tự động cắt ở 24 KB (log của `agy`), mất quy tắc 13. Khi được bảo đọc AGENTS.md bằng công cụ đọc file, nêu đúng 5 cổng và trích đúng quy tắc | Đọc file chạy được không cần `--dangerously-skip-permissions`. Ghi file: **ghi được** trong thư mục làm việc (thử 2026-11-17, 8.7), **không commit được** từ sandbox |
 
+Cập nhật 2026-11-19 và 2026-11-21 (các lần rà soát P4.2 và P4.5 do điều phối chạy): Codex chỉ-đọc chạy được bằng lệnh ở 8.6, nhưng sandbox của Codex không chạy được pytest (không có Python 3.11 dùng được), nên các lần rà soát của Codex là đọc tĩnh cộng thử mẫu, không phải chạy test. Antigravity `agy -p` đã làm được một lần rà soát vào 2026-11-19 (vòng 2 của P4.5, kết luận gộp).
+
 Chế độ ghi file đã thử ở 8.7. Từ khi AGENTS.md có đoạn "Read first" ở đầu file, các cổng của chủ dự án nằm trong phần cả hai hãng luôn nạp. Kiểm tra lại cùng ngày, không chỉ đường đọc file và không nới giới hạn nạp của Codex: cả hai nêu đúng các cổng. Codex còn tự báo phần chỉ dẫn của nó bị cắt ở Mục 7, nên thân quy tắc 13 vẫn không được nạp tự động; đoạn "Read first" bảo agent đọc đủ Mục 10 trước khi giao hoặc gọi hãng khác.
 
 ### 8.6 Lệnh gọi đã chạy thật
@@ -231,6 +233,14 @@ Dùng đường dẫn đầy đủ vì PATH của phiên đã mở có thể cũ
 "$APPDATA/npm/codex.cmd" -a never exec --ignore-user-config --ephemeral \
   --sandbox read-only -c project_doc_max_bytes=100000 --color never \
   -C '<đường dẫn checkout>' "<lời giao>"
+
+# Lệnh chỉ-đọc đã chạy được thật ngày 2026-11-19 và 2026-11-21 (thay lệnh trên khi rà soát):
+codex.cmd -a never exec --ephemeral --sandbox read-only \
+  -c project_doc_max_bytes=100000 -c model_reasoning_effort=high --color never \
+  -C <worktree> "<lời giao>" < /dev/null
+# Không có `--ignore-user-config`: với cờ đó sandbox từ chối mọi lần đọc.
+# Phải có `< /dev/null`: không có thì Codex treo chờ stdin.
+# Phải có `-c model_reasoning_effort=high`: không có thì Codex chạy ở mức effort none.
 
 # Antigravity, không giao diện. Lời giao phải bảo nó đọc AGENTS.md.
 "$USERPROFILE/.gemini/bin/agy.exe" -p "<lời giao>" --output-format text

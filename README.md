@@ -67,7 +67,7 @@ FinRAG is **one product with one question-answering pipeline**. Finding the righ
 Unsupported, ambiguous or under-specified questions are designed to get a typed refusal with guidance, not a plausible number (known gaps: K49, K50 and K53, see [Section 12](#12-known-limitations)):
 
 - items outside the catalog, most note-level items, quarterly or year-to-date figures;
-- bank, insurance and securities-specific statement items. The 22 banks and other financial institutions whose statements do not use the Circular 200/133 layout have no extracted facts. Securities and insurance companies that do have facts (for example SSI, MBS, FTS, BVH) can still get base-metric answers, but the catalog lines and the LLM planner are never used for them;
+- bank, insurance and securities-specific statement items. The 22 banks and other financial institutions whose statements do not use the Circular 200/133 layout have no extracted facts today; the owner approved building bank statements (21 commercial banks and EVF, balance sheet and income statement, about 10 items) before the sealed-set measurement on 2026-11-19, planned and not implemented, while insurance and securities schemas stay out of scope. Securities and insurance companies that do have facts (for example SSI, MBS, FTS, BVH) can still get base-metric answers, but the catalog lines and the LLM planner are never used for them;
 - filters, rankings of three or more companies, and other multi-step questions beyond the supported shapes;
 - investment recommendations, forecasts, opinions and open-ended analysis (analysis and recommendations are a future research direction, [Section 11](#11-roadmap-and-future-work); the current product refuses them). *Known defect: when such wording is combined with a supported metric, the base path can still return the reported figure instead of refusing (see [K53 in AGENTS.md](AGENTS.md)). This is an open bug, not intended behavior.*
 
@@ -97,7 +97,7 @@ graph TD
 |---|---|---|
 | Resolution (`src/financial/resolution.py`, `src/pipeline/query.py`) | One canonical parser extracts ticker, years and scope; the metric is chosen from an explicit allowlist. Result is `resolved`, `ambiguous`, `unsupported` or `needs_clarification`. | No |
 | Metric engine (`src/financial/reasoning.py`, `metrics.py`) | Eight base metrics: net revenue, net income, total assets, equity, net margin, ROA, ROE, revenue growth. | No |
-| Program layers 1–2 (`src/financial/program/`) | Runs only when resolution refuses. A catalog of 55 statement lines and a template planner build a small program in an allowlisted model (lookup, ratio, difference, percentage change, sum, average, max, min, argmax, argmin). The planner answers only when every word of the question is explained by a company, period, catalog line, operation or allowed filler word. | No |
+| Program layers 1–2 (`src/financial/program/`) | Runs only when resolution refuses. A catalog of 55 statement lines and a template planner build a small program in an allowlisted model (lookup, ratio, difference, percentage change, sum, average, max, min, argmax, argmin), also over one company's listed years or a span (maximum, minimum, which year, mean, sum). A span with an aggregate word means every year inclusive, shown as an assumption; any missing, conflicting, flagged or unknown-unit year refuses with a reason naming it. Three derived items carry a shown formula note (borrowings = lines 320 + 338, net financial operating profit = 21 − 22, profit before tax over net revenue). The planner answers only when every word of the question is explained by a company, period, catalog line, operation or allowed filler word. | No |
 | Program layer 3 (`llm_planner.py`, `grounding.py`) | Runs only when layers 0–2 refuse **and** `.env` sets `FINRAG_LLM_PLANNER=on`. A model chooses which catalog line, company, period and operation; it writes no number except a year and no user-visible text. The plan is validated strictly and compared with an independent reading of the question; a failed check means the plan is not run. Answers carry the label "thử nghiệm" (experimental). | Yes, optional |
 | Executor and verifier | Code reads the facts, computes every number, records each step in the trace, and verifies the result. | No |
 
@@ -170,11 +170,11 @@ Counts change often; the authoritative, dated record is [AGENTS.md](AGENTS.md) S
 
 | Measurement | Result | Provenance |
 |---|---|---|
-| Test suite | **1341 passed, 0 failed, 1 skipped** (the skip is a Windows symlink test) | Verified 2026-11-18: `python -m pytest -rs -q`, Python 3.11.9, full local data rebuilt by k-ingest |
+| Test suite | **1554 passed, 0 failed, 1 skipped** (the skip is a Windows symlink test) | Reported by the workers who ran `python -m pytest -rs -q`, Python 3.11.9, 2026-11-22, on the P4.2 branch; `main` after P4.5 had 1499 passed, 1 skipped |
 | Reasoning regression benchmark | 25/25 valid cases correct, 5/5 invalid rejected | Reported in AGENTS.md Section 2; 30 self-authored cases, regression only |
 | Verification regression benchmark | 30/30 valid accepted, 30/30 injected mutations rejected | Reported in AGENTS.md Section 2; 60 self-authored cases; mutations are applied after reasoning, so this tests tamper detection, not wrong-fact selection |
-| Answer coverage, layer 3 off | 141 of 766 development questions (18.4%, Wilson 95% 15.8–21.3%) | Reported 2026-11-18: `python scripts/run_question_coverage.py`, committed in `data/manifests/question_coverage.csv` |
-| Answer coverage, layer 3 on | 157 of 766 (20.5%, Wilson 95% 17.8–23.5%), measured before the 2026-11-18 changes; not yet remeasured | Reported 2026-11-15: `python scripts/run_layer3_coverage.py --silver`, from the LLM cache |
+| Answer coverage, layer 3 off | 166 of 766 development questions (21.7%, Wilson 95% 18.9–24.7%), from 141 before P4.5; this is coverage, not accuracy | Reported 2026-11-22: `python scripts/run_question_coverage.py`, committed in `data/manifests/question_coverage.csv` |
+| Answer coverage, layer 3 on | 157 of 766 (20.5%, Wilson 95% 17.8–23.5%), measured before the 2026-11-18 changes and before P4.5 and P4.2; not remeasured since | Reported 2026-11-15: `python scripts/run_layer3_coverage.py --silver`, from the LLM cache |
 | Silver v2 | 147 of 148 with layer 3 on and off; 0 verified-wrong. The one miss is a question the system now refuses as REJECTED because the OCR value fails the identity check | Reported: `python scripts/evaluate_silver.py`; LLM-prefilled labels, not verified by a person |
 | Labels frozen before M4 code | 37 correct, 0 wrong, 5 refused of 42 | Reported; same caveat |
 
@@ -328,7 +328,7 @@ The project advances one milestone at a time and does not start the next until t
 | M5 | Gold benchmark, evaluator, ablations (oracle bindings, oracle facts, full pipeline) | Planned |
 | M6 | Experiments and error analysis: deterministic only vs program-based vs combined | Planned |
 
-Where coverage is lost today (approximate shares of the development questions that are refused, from the 2026-11-07 coverage report; the categories overlap): multi-company questions, unsupported or unrecognized items, multi-period series, and bank tickers with no facts. These categories suggest that, for refused questions, question understanding and coverage matter more than retrieval. Whether retrieval errors affect the questions that are answered has not been measured separately; the oracle-facts ablation planned in M5 is meant to show it. Work targets these categories first.
+Where coverage is lost today (approximate shares of the development questions that are refused, from the 2026-11-07 coverage report; the categories overlap): multi-company questions, unsupported or unrecognized items, multi-period series, and bank tickers with no facts. Since then P4.5 (wording and derived items) and P4.2 (series checks) have answered the simple multi-year shapes (coverage 166 of 766, layer 3 off, 2026-11-22), and bank statements have been approved for building before the sealed-set measurement. These categories suggest that, for refused questions, question understanding and coverage matter more than retrieval. Whether retrieval errors affect the questions that are answered has not been measured separately; the oracle-facts ablation planned in M5 is meant to show it. Work targets these categories first.
 
 ### Future work
 
@@ -338,7 +338,7 @@ The long-term goal is to go beyond question answering: analyse a company's finan
 
 **Tier A: a broader, stronger foundation (prerequisite for everything else)**
 
-- Coverage: multi-period series and CAGR, note tables (thuyết minh), ranking of three or more companies, and separate catalogs for bank, insurance and securities statements.
+- Coverage: CAGR, note tables (thuyết minh, after the sealed-set measurement), ranking of three or more companies, and separate catalogs for insurance and securities statements. Multi-period series without CAGR are built (P4.2, see Section 4); bank statements are approved for building before the sealed-set measurement and are not yet implemented.
 - An accounting ontology: the Circular 200/133 line hierarchy as a graph (parent = sum of children, synonyms, sign conventions), used to map question wording to lines and to generate many more accounting-identity checks.
 - A corporate knowledge graph, a separate research direction: parent–subsidiary and associate relationships, ownership shares and, where a source exists, leadership, used for group-level questions and possibly GraphRAG-style retrieval. Notes to financial statements often list subsidiaries and associates, but whether this OCR corpus supports reliable extraction has not been checked; leadership and news relations need other sources. Every edge must keep provenance to its source text, and extraction accuracy must be measured before the graph answers anything.
 - Dense or hybrid retrieval for concept mapping (question wording → catalog line), combined with BM25 by rank fusion, kept only if it beats BM25 on held-out questions.
@@ -382,7 +382,7 @@ The long-term goal is to go beyond question answering: analyse a company's finan
 - **Coverage is low and is not accuracy.** About one in five development questions is answered (Section 6). The rest are refused, which is the safe outcome but limits usefulness.
 - **No human-verified labels.** All benchmark labels are self-authored or LLM-prefilled; a gold benchmark needs a reviewer with accounting knowledge and is not yet available.
 - **The sealed set is single-use.** After it is evaluated it stops being a clean test set for this corpus.
-- **Scope.** 78 non-bank tickers, annual reports, Vietnamese questions. The 22 banks and other financial institutions have no facts; securities and insurance companies can get base-metric answers only, and their sector-specific items are not supported. Behavior on the less-tested tickers is less certain.
+- **Scope.** 78 non-bank tickers, annual reports, Vietnamese questions. The 22 banks and other financial institutions have no facts today (bank statements are planned before the sealed-set measurement); securities and insurance companies can get base-metric answers only, and their sector-specific items are not supported. Behavior on the less-tested tickers is less certain.
 - **OCR and extraction errors.** Some cells are misread or glued together, some units are mis-detected, and some restated figures are read as current-year facts. Verification catches many but not all (Section 4).
 - **Rule-based understanding.** Question parsing is deterministic matching, not a general language model; unusual phrasing is refused or, in rare cases, misread (K49–K53).
 - **ROA and ROE use the closing balance,** not a two-year average, and say so in a warning.
