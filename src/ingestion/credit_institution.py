@@ -262,6 +262,10 @@ _CODE_CELL = re.compile(r"^(?:[IVXL]{1,6}|\d{1,2}|[A-Ha-h])(?:\.\d{1,2})?\.?$")
 _OPENING_DATE = re.compile(r"(?<!\d)0?1\s?[/.\-]\s?0?1\s?[/.\-]\s?((?:19|20)\d\d)(?!\d)")
 _PRIOR_PERIOD = re.compile(r"\b(?:nam truoc|ky truoc)")
 _CURRENT_PERIOD = re.compile(r"\b(?:nam nay|ky nay)")
+_CLOSING_DATE = re.compile(r"(?<!\d)31\s?[/.\-]\s?12\s?[/.\-]\s?((?:19|20)\d\d)(?!\d)")
+# The same dates written out, on folded text: "ngày 31 tháng 12năm 2023" -> "ngay 31 thang 12nam 2023".
+_CLOSING_DATE_WORDS = re.compile(r"(?<!\d)31\s*thang\s*12\s*nam\s*((?:19|20)\d\d)(?!\d)")
+_OPENING_DATE_WORDS = re.compile(r"(?<!\d)0?1\s*thang\s*0?1\s*nam\s*((?:19|20)\d\d)(?!\d)")
 _OPENING_WORDS = re.compile(r"\b(?:so dau|dau nam|dau ky|so du dau)")
 _CLOSING_WORDS = re.compile(r"\b(?:so cuoi|cuoi nam|cuoi ky|so du cuoi)")
 
@@ -394,28 +398,52 @@ def column_period(header: str, statement: str, report_year: int) -> ColumnPeriod
             return ColumnPeriod(years[-1], kind)
         return ColumnPeriod(report_year - 1 if _PRIOR_PERIOD.search(folded) else report_year, kind)
     if statement == BALANCE_SHEET:
-        opening = _OPENING_DATE.search(header)
-        if opening:
-            return ColumnPeriod(int(opening.group(1)) - 1, "opening")
-        # Opening wording is read before any year: "Số đầu năm 2024" is the balance at the start
-        # of 2024, the closing balance of 2023. A title that names both balances has no period.
-        opening_words = bool(_OPENING_WORDS.search(folded))
-        closing_words = bool(_CLOSING_WORDS.search(folded))
-        if opening_words and closing_words:
-            return ColumnPeriod(None, "unknown")
-        if opening_words:
-            return ColumnPeriod((years[-1] if years else report_year) - 1, "opening")
-        if years:
-            return ColumnPeriod(years[-1], "closing")
-        if closing_words:
-            return ColumnPeriod(report_year, "closing")
-    elif years:
+        return _balance_period(header, folded, years, report_year)
+    if years:
         return ColumnPeriod(years[-1], "annual")
-    else:
-        if _PRIOR_PERIOD.search(folded):
-            return ColumnPeriod(report_year - 1, "annual")
-        if _CURRENT_PERIOD.search(folded):
-            return ColumnPeriod(report_year, "annual")
+    if _PRIOR_PERIOD.search(folded):
+        return ColumnPeriod(report_year - 1, "annual")
+    if _CURRENT_PERIOD.search(folded):
+        return ColumnPeriod(report_year, "annual")
+    return ColumnPeriod(None, "unknown")
+
+
+def _balance_period(header: str, folded: str, years: List[int], report_year: int) -> ColumnPeriod:
+    """Fiscal year of a balance-sheet column; no period when its title contradicts itself.
+
+    A title naming both an opening and a closing balance has no period. An explicit
+    date sets the year (31/12/Y is fiscal year Y, 01/01/Y is Y-1); a year printed
+    with opening wording and no date ("Số đầu năm 2024") is the year before it.
+    When the dates, or a date and the wording's year, give different fiscal years,
+    the column has no period.
+    """
+    opening_words = bool(_OPENING_WORDS.search(folded))
+    closing_words = bool(_CLOSING_WORDS.search(folded))
+    if opening_words and closing_words:
+        return ColumnPeriod(None, "unknown")
+    dated: List[Tuple[int, str]] = []  # (fiscal year, kind) of each explicit date
+    for pattern, text, shift, kind in (
+        (_OPENING_DATE, header, 1, "opening"), (_OPENING_DATE_WORDS, folded, 1, "opening"),
+        (_CLOSING_DATE, header, 0, "closing"), (_CLOSING_DATE_WORDS, folded, 0, "closing"),
+    ):
+        dated.extend((int(m.group(1)) - shift, kind) for m in pattern.finditer(text))
+    bare = list(years)
+    for fiscal_year, kind in dated:
+        printed = fiscal_year + (1 if kind == "opening" else 0)
+        if printed in bare:
+            bare.remove(printed)
+    fiscal_years = {fiscal_year for fiscal_year, _ in dated}
+    if bare:
+        fiscal_years.add(bare[-1] - 1 if opening_words else bare[-1])
+    if len(fiscal_years) > 1:
+        return ColumnPeriod(None, "unknown")
+    if opening_words or closing_words:
+        kind = "opening" if opening_words else "closing"
+        fiscal_year = fiscal_years.pop() if fiscal_years else (report_year - 1 if opening_words else report_year)
+        return ColumnPeriod(fiscal_year, kind)
+    if fiscal_years:
+        kinds = {kind for _, kind in dated}
+        return ColumnPeriod(fiscal_years.pop(), "opening" if kinds == {"opening"} else "closing")
     return ColumnPeriod(None, "unknown")
 
 

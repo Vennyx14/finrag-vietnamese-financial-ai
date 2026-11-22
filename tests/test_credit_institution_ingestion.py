@@ -340,8 +340,36 @@ def test_closing_wording_is_the_report_year_end(header):
     assert column_period(header, "balance_sheet", 2024) == ColumnPeriod(2024, "closing")
 
 
-def test_a_title_naming_both_the_opening_and_the_closing_balance_has_no_period():
-    assert column_period("Số cuối năm Số đầu năm 2024", "balance_sheet", 2024) == ColumnPeriod(None, "unknown")
+@pytest.mark.parametrize("header", [
+    "Số cuối năm Số đầu năm 2024",
+    "Số cuối năm 31/12/2024 Số đầu năm 01/01/2024",
+    "Số cuối năm 31/12/2024 Số đầu năm",
+])
+def test_a_title_naming_both_the_opening_and_the_closing_balance_has_no_period(header):
+    assert column_period(header, "balance_sheet", 2024) == ColumnPeriod(None, "unknown")
+
+
+@pytest.mark.parametrize("header, expected", [
+    ("Số đầu năm 2024 (31/12/2023)", ColumnPeriod(2023, "opening")),
+    ("Số đầu năm (31/12/2023)", ColumnPeriod(2023, "opening")),
+    ("Số đầu năm 2024 (ngày 31 tháng 12 năm 2023)", ColumnPeriod(2023, "opening")),
+    ("Số đầu năm 01/01/2024", ColumnPeriod(2023, "opening")),
+    ("Số cuối năm 31/12/2024", ColumnPeriod(2024, "closing")),
+    ("Ngày 31 tháng 12năm 2023Triệu đồng", ColumnPeriod(2023, "closing")),
+    ("Tại ngày 31.12.2024Triệu đồng", ColumnPeriod(2024, "closing")),
+])
+def test_an_explicit_date_sets_the_year_of_an_opening_or_closing_title(header, expected):
+    assert column_period(header, "balance_sheet", 2024) == expected
+
+
+@pytest.mark.parametrize("header", [
+    "Số đầu năm 2024 (31/12/2022)",
+    "Số đầu năm 2024 (01/01/2023)",
+    "Số cuối năm 2024 (31/12/2023)",
+    "31/12/2023 01/01/2023",
+])
+def test_a_date_that_disagrees_with_the_title_year_has_no_period(header):
+    assert column_period(header, "balance_sheet", 2024) == ColumnPeriod(None, "unknown")
 
 
 # ABB_financial_statements_2020_consolidated, page 9: real rows; the column titles, printed there as
