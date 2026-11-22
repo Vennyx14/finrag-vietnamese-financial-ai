@@ -233,10 +233,12 @@ def heading_statement(signals: Sequence[StatementSignal]) -> Optional[str]:
     return chosen[-1].statement if chosen else None
 
 
-def content_scope(signals: Iterable[StatementSignal]) -> Optional[str]:
-    """Scope printed on the face statements: "hợp nhất" or "-HN" is consolidated, "riêng" separate."""
-    scopes = {s.scope for s in signals if s.scope}
-    return scopes.pop() if len(scopes) == 1 else None
+def content_scopes(signals: Iterable[StatementSignal]) -> Set[str]:
+    """Scopes printed on the face statements: "hợp nhất" or "-HN" is consolidated, "riêng" separate.
+
+    An empty set means the pages name no scope; two scopes mean they contradict each other.
+    """
+    return {s.scope for s in signals if s.scope}
 
 
 # ---------------------------------------------------------------------------
@@ -970,14 +972,19 @@ def _table_blocks(
     return blocks, signals_seen, interim
 
 
-def _effective_document(doc: DocumentRecord, printed_scope: Optional[str]) -> Tuple[DocumentRecord, bool]:
+def _effective_document(doc: DocumentRecord, printed_scopes: Set[str]) -> Tuple[DocumentRecord, bool]:
     """Set the family, and the scope from the pages when the file name names none.
 
-    Returns the record and whether the pages contradict the file name's scope.
+    Returns the record and whether the scope is in conflict: the pages print two
+    scopes, or one that contradicts the file name. A conflict keeps the file
+    name's scope (``other`` when it names none); no scope is chosen.
     """
     update = {"schema_family": SCHEMA_FAMILY_CREDIT_INSTITUTION}
     conflict = False
-    if printed_scope:
+    if len(printed_scopes) > 1:
+        conflict = True
+    elif printed_scopes:
+        printed_scope = next(iter(printed_scopes))
         if doc.statement_scope == "other":
             update.update(statement_scope=printed_scope, scope_source="content")
         elif doc.statement_scope != printed_scope:
@@ -991,7 +998,7 @@ def extract_credit_institution_facts(
     """Read the face balance sheet and income statement of one credit-institution report."""
     diagnostics: Counter = Counter()
     blocks, signals, interim = _table_blocks(pages, tables_by_page, doc.year, diagnostics)
-    document, scope_conflict = _effective_document(doc, content_scope(signals))
+    document, scope_conflict = _effective_document(doc, content_scopes(signals))
     if scope_conflict:
         diagnostics["scope_conflict"] += 1
     facts: List[FinancialFact] = []

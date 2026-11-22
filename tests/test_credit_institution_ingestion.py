@@ -573,6 +573,27 @@ def test_scope_is_read_from_the_statements_when_the_file_name_has_none():
 def test_scope_from_the_file_name_is_kept_when_the_statements_agree():
     extraction = extract(VCB_2015, {8: VCB_2015_P8})
     assert (extraction.document.statement_scope, extraction.document.scope_source) == ("consolidated", "file_name")
+    assert {fact.quality_flag for fact in extraction.facts} == {None}
+
+
+# Constructed: the VPB 2023 p9 title "... RIÊNG" under the consolidated form code "B02/TCTD-HN",
+# in a file named consolidated. (No bank report in the corpus prints two scopes today.)
+VPB_2023_P9_TWO_SCOPES = VPB_2023_P9.replace("B02/TCTD\n", "B02/TCTD-HN\n")
+
+
+def test_pages_that_print_two_scopes_flag_every_fact_and_keep_the_file_scope():
+    assert "B02/TCTD-HN" in VPB_2023_P9_TWO_SCOPES
+    extraction = extract("VPB_financial_statements_2023_consolidated", {9: VPB_2023_P9_TWO_SCOPES})
+    assert (extraction.document.statement_scope, extraction.document.scope_source) == ("consolidated", "file_name")
+    assert extraction.facts and {fact.quality_flag for fact in extraction.facts} == {"scope_conflict"}
+    assert extraction.diagnostics.get("scope_conflict") == 1
+
+
+def test_pages_that_print_two_scopes_leave_a_file_without_scope_unresolved():
+    extraction = extract("VPB_financial_statements_2023", {9: VPB_2023_P9_TWO_SCOPES})
+    assert (extraction.document.statement_scope, extraction.document.scope_source) == ("other", "file_name")
+    assert extraction.facts and {fact.quality_flag for fact in extraction.facts} == {"scope_conflict"}
+    assert {fact.statement_scope for fact in extraction.facts} == {"other"}
 
 
 # NVB_financial_statements_2023_consolidated, pages 10, 11 and 12 (page 12 misreads "Triệu" as "Trên").
