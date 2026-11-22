@@ -966,6 +966,9 @@ def _table_blocks(
             if grid and header_rows == len(grid):
                 pending_titles = header_texts(grid, header_rows)  # titles printed as their own table
                 continue
+            # Titles taken from the previous table of the statement repeat its unit; they are not
+            # a declaration of this table's own (titles printed as their own table are).
+            titles_from_previous = not pending_titles and bool(block.tables)
             inherited = pending_titles or (block.tables[-1][1].headers if block.tables else None)
             layout = detect_layout(grid, inherited)
             pending_titles = None
@@ -977,9 +980,14 @@ def _table_blocks(
                 diagnostics["continued_table_layout"] += 1
             unit = table_unit(prose, " ".join(layout.headers))
             unit_status = "declared" if unit else "unknown"
+            previous_id = block.tables[-1][0].table_id if block.tables else None
             if unit is None and block.tables and block.tables[-1][2]:
                 unit, unit_status = block.tables[-1][2], "inferred"
-                previous_id = block.tables[-1][0].table_id
+                block.unit_sources[table.table_id] = block.unit_sources.get(previous_id, previous_id)
+            elif (unit is not None and not layout.header_rows and titles_from_previous
+                  and table_unit(prose, "") is None):
+                # The unit was read only from the inherited titles: it votes once, for the table
+                # that printed them, and follows that table's unit_conflict flag.
                 block.unit_sources[table.table_id] = block.unit_sources.get(previous_id, previous_id)
             rows = _read_rows(table, grid, layout, layout.header_rows, diagnostics)
             if any(_CASH_FLOW_ROW.search(_fold(row.label)) for row in rows):
@@ -1126,12 +1134,14 @@ def _flag_unit_conflicts(
     another (NVB 2023 consolidated p12 "Đơn vị tính: Trên đồng Việt Nam", an OCR
     misreading of "Triệu"), the tables in the minority unit are flagged; with no
     majority every table in conflict is flagged. A table that printed no unit and
-    took it from a flagged table (``unit_sources``) is flagged too. Only declared
-    units are counted, and amounts are never rescaled.
+    took it, or the column titles that carry it, from a flagged table
+    (``unit_sources``) is flagged too. Only units a table declares itself are
+    counted, and amounts are never rescaled.
     """
     units_by_table: Dict[str, Set[str]] = {}
     for fact in facts:
-        if fact.unit_status == "declared" and fact.unit and not is_per_share_label(fact.original_label):
+        if (fact.unit_status == "declared" and fact.unit and fact.table_id not in unit_sources
+                and not is_per_share_label(fact.original_label)):
             units_by_table.setdefault(fact.table_id, set()).add(fact.unit)
     count = Counter(unit for units in units_by_table.values() for unit in units)
     if len(count) <= 1:

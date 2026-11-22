@@ -679,6 +679,31 @@ def test_a_table_that_inherits_a_conflicting_unit_is_flagged_too():
         10: None, 11: None, 12: "unit_conflict", 13: "unit_conflict"}
 
 
+# Constructed from NVB 2023 consolidated p12: the unit is printed in its column titles instead of a
+# unit line, and two following pages continue its table without titles, so they inherit those titles.
+NVB_2023_P12_UNIT_IN_TITLES = page(*NVB_2023_HEAD,
+    "<table>"
+    '<tr><td>CHÌ TIÊU</td><td>Thuyếtmính</td><td>31/12/2023 VND</td><td>01/01/2023 VND</td></tr>'
+    '<tr><td>VIII. Vốn và các quỹ</td><td>V.15</td><td>5.094.672</td><td>5.764.228</td></tr>'
+    "</table>",
+)
+NVB_2023_P14_CONTINUED = page(
+    "<table>"
+    '<tr><td>5 Lợi nhuận chưa phân phối</td><td></td><td>(634.755)</td><td>34.801</td></tr>'
+    "</table>",
+)
+
+
+def test_titles_inherited_by_continued_tables_do_not_vote_for_their_unit():
+    pages = {10: NVB_2023_P10, 11: NVB_2023_P11, 12: NVB_2023_P12_UNIT_IN_TITLES,
+             13: NVB_2023_P13_CONTINUED, 14: NVB_2023_P14_CONTINUED}
+    facts = extract("NVB_financial_statements_2023_consolidated", pages).facts
+    assert {fact.page: fact.unit for fact in facts} == {
+        10: "triệu VND", 11: "triệu VND", 12: "VND", 13: "VND", 14: "VND"}
+    assert {fact.page: fact.quality_flag for fact in facts} == {
+        10: None, 11: None, 12: "unit_conflict", 13: "unit_conflict", 14: "unit_conflict"}
+
+
 # VIB_financial_statements_2018_consolidated, page 8 (English column titles).
 VIB_2018_P8 = page(
     "Ngân hàng Thương mại Cổ phần Quốc tế Việt Nam",
