@@ -1,5 +1,7 @@
 # FinRAG — Bank Financial Statement Ingestion Gap Analysis & Architecture
 
+> **Note (2026-11-22): superseded by `src/ingestion/credit_institution.py` (bank ingestion phase 1, branch `banks-ingest`).** This document is the October 2026 discovery and design record; its fact counts (338,714 facts, 78 tickers, 22 tickers with zero facts) predate the rebuilds and the bank reader, and its statement that banks report in "Triệu VND" is only partly right. The workers' file-level count found 28 bank files in full đồng; an earlier count of 29 included VIB, which prints "VND million", so VIB is in millions. Current counts and the phase-1 results are in `AGENTS.md` Section 2.
+
 **Document Type:** Discovery, Root-Cause Analysis, Test Design, and Architecture Specification  
 **Status:** Hardened Specification & Validated Isolated Prototype (No production code modified)  
 **Author:** FinRAG Senior Engineering & Evaluation Team  

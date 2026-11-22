@@ -67,7 +67,7 @@ FinRAG is **one product with one question-answering pipeline**. Finding the righ
 Unsupported, ambiguous or under-specified questions are designed to get a typed refusal with guidance, not a plausible number (known gaps: K49, K50 and K53, see [Section 12](#12-known-limitations)):
 
 - items outside the catalog, most note-level items, quarterly or year-to-date figures;
-- bank, insurance and securities-specific statement items. The 22 banks and other financial institutions whose statements do not use the Circular 200/133 layout have no extracted facts today; the owner approved building bank statements (21 commercial banks and EVF, balance sheet and income statement, about 10 items) before the sealed-set measurement on 2026-11-19, planned and not implemented, while insurance and securities schemas stay out of scope. Securities and insurance companies that do have facts (for example SSI, MBS, FTS, BVH) can still get base-metric answers, but the catalog lines and the LLM planner are never used for them;
+- bank, insurance and securities-specific statement items. The 22 banks and other financial institutions whose statements do not use the Circular 200/133 layout are read by a separate ingestion (phase 1 done 2026-11-22 on branch `banks-ingest`: 65,333 bank facts from the face balance sheet and income statement), but no bank question is answered yet; the owner approved answering bank statements (21 commercial banks and EVF, about 10 items) before the sealed-set measurement on 2026-11-19, planned as phase 2 and not built, while insurance and securities schemas stay out of scope. Securities and insurance companies that do have facts (for example SSI, MBS, FTS, BVH) can still get base-metric answers, but the catalog lines and the LLM planner are never used for them;
 - filters, rankings of three or more companies, and other multi-step questions beyond the supported shapes;
 - investment recommendations, forecasts, opinions and open-ended analysis (analysis and recommendations are a future research direction, [Section 11](#11-roadmap-and-future-work); the current product refuses them). *Known defect: when such wording is combined with a supported metric, the base path can still return the reported figure instead of refusing (see [K53 in AGENTS.md](AGENTS.md)). This is an open bug, not intended behavior.*
 
@@ -144,8 +144,8 @@ What verification cannot do: it catches tampering and many OCR misreads, but not
 |---|---|---|
 | Corpus | ViFinQA release built on the TiniX OCR annual financial statements: 1,973 report files, 100 tickers, report years 2015–2025 | dataset card in `data/external/ViFinQA/` |
 | Questions | 1,012 in the ViFinQA release: 766 development questions and 246 sealed for a one-time evaluation | `docs/holdout_v1_seal.md` |
-| Extracted facts | 365,954 rows, of which 17,418 carry a quality flag and never answer (glued OCR cells, restatement and adjustment columns, ambiguous or row-shifted cells among them) | AGENTS.md Section 2, rebuilt 2026-11-18 (k-ingest); run `python scripts/prepare_data.py` after pulling |
-| Tickers with facts | 78 of 100; the other 22 are commercial banks and financial institutions whose statements do not use the Circular 200/133 line-code layout | `docs/bank_ingestion_gap_analysis.md` |
+| Extracted facts | 365,954 `circular_200` rows, of which 17,418 carry a quality flag and never answer (glued OCR cells, restatement and adjustment columns, ambiguous or row-shifted cells among them); on branch `banks-ingest` a rebuild also holds 65,333 bank facts (431,287 in all), which the retriever does not use yet | AGENTS.md Section 2, rebuilt 2026-11-18 (k-ingest); run `python scripts/prepare_data.py` after pulling |
+| Tickers with answerable facts | 78 of 100; the other 22 are commercial banks and financial institutions (forms B0x/TCTD, not the Circular 200/133 line-code layout) whose facts exist only on branch `banks-ingest` and are not answerable until bank phase 2 | `docs/bank_ingestion_gap_analysis.md` |
 | Units | 346,648 rows declared, 19,103 inferred, 203 unknown | AGENTS.md Section 2 |
 | Storage | `data/processed/financial_facts.parquet`, local only | gitignored |
 
@@ -200,7 +200,7 @@ Run on 2026-11-17 with `FinRAGApplication()` (layer 3 off). Values are what the 
 | `Nên mua cổ phiếu FPT không?` | refused: investment advice is out of scope (re-run 2026-11-18) | none | ERROR, `unsupported` |
 | `Doanh thu thuần XYZ năm 2024` | refused: unknown ticker | none | ERROR, `DATA_NOT_FOUND` |
 | `Doanh thu thuần của SSI năm 2024` | refused: facts exist for SSI, but no candidate passed the validation rules for net revenue | none | ERROR, `DATA_NOT_FOUND` |
-| `Doanh thu thuần VCB năm 2024` | refused: bank, no extracted facts | none | ERROR, `DATA_NOT_FOUND` |
+| `Doanh thu thuần VCB năm 2024` | refused: bank, not answerable yet (phase 2) | none | ERROR, `DATA_NOT_FOUND` |
 
 The `ROE` row also shows the intended behavior when evidence looks inconsistent: the system shows the warning instead of hiding it.
 
@@ -382,7 +382,7 @@ The long-term goal is to go beyond question answering: analyse a company's finan
 - **Coverage is low and is not accuracy.** About one in five development questions is answered (Section 6). The rest are refused, which is the safe outcome but limits usefulness.
 - **No human-verified labels.** All benchmark labels are self-authored or LLM-prefilled; a gold benchmark needs a reviewer with accounting knowledge and is not yet available.
 - **The sealed set is single-use.** After it is evaluated it stops being a clean test set for this corpus.
-- **Scope.** 78 non-bank tickers, annual reports, Vietnamese questions. The 22 banks and other financial institutions have no facts today (bank statements are planned before the sealed-set measurement); securities and insurance companies can get base-metric answers only, and their sector-specific items are not supported. Behavior on the less-tested tickers is less certain.
+- **Scope.** 78 non-bank tickers, annual reports, Vietnamese questions. The 22 banks and other financial institutions are ingested (phase 1, branch `banks-ingest`) but not answered yet (answering is planned before the sealed-set measurement); securities and insurance companies can get base-metric answers only, and their sector-specific items are not supported. Behavior on the less-tested tickers is less certain.
 - **OCR and extraction errors.** Some cells are misread or glued together, some units are mis-detected, and some restated figures are read as current-year facts. Verification catches many but not all (Section 4).
 - **Rule-based understanding.** Question parsing is deterministic matching, not a general language model; unusual phrasing is refused or, in rare cases, misread (K49–K53).
 - **ROA and ROE use the closing balance,** not a two-year average, and say so in a warning.
