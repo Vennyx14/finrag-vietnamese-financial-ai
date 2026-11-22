@@ -260,6 +260,8 @@ _CODE_CELL = re.compile(r"^(?:[IVXL]{1,6}|\d{1,2}|[A-Ha-h])(?:\.\d{1,2})?\.?$")
 _OPENING_DATE = re.compile(r"(?<!\d)0?1\s?[/.\-]\s?0?1\s?[/.\-]\s?((?:19|20)\d\d)(?!\d)")
 _PRIOR_PERIOD = re.compile(r"\b(?:nam truoc|ky truoc)")
 _CURRENT_PERIOD = re.compile(r"\b(?:nam nay|ky nay)")
+_OPENING_WORDS = re.compile(r"\b(?:so dau|dau nam|dau ky|so du dau)")
+_CLOSING_WORDS = re.compile(r"\b(?:so cuoi|cuoi nam|cuoi ky|so du cuoi)")
 
 
 def _has_period(text: str) -> bool:
@@ -378,9 +380,9 @@ class ColumnPeriod:
 def column_period(header: str, statement: str, report_year: int) -> ColumnPeriod:
     """Fiscal year and kind of one value column.
 
-    A balance at "01/01/2024" or "Số đầu năm" is the closing balance of the
-    previous year, so its year is the earlier one; the column title is kept in
-    ``period_label``.
+    A balance at "01/01/2024", "Số đầu năm 2024" or "Số đầu năm" (in the 2024
+    report) is the closing balance of the previous year, so its year is the
+    earlier one; the column title is kept in ``period_label``.
     """
     folded = _fold(header)
     years = [int(y) for y in _YEAR.findall(header)]
@@ -393,13 +395,20 @@ def column_period(header: str, statement: str, report_year: int) -> ColumnPeriod
         opening = _OPENING_DATE.search(header)
         if opening:
             return ColumnPeriod(int(opening.group(1)) - 1, "opening")
-    if years:
-        return ColumnPeriod(years[-1], "closing" if statement == BALANCE_SHEET else "annual")
-    if statement == BALANCE_SHEET:
-        if re.search(r"\b(?:so dau|dau nam|dau ky|so du dau)", folded):
-            return ColumnPeriod(report_year - 1, "opening")
-        if re.search(r"\b(?:so cuoi|cuoi nam|cuoi ky|so du cuoi)", folded):
+        # Opening wording is read before any year: "Số đầu năm 2024" is the balance at the start
+        # of 2024, the closing balance of 2023. A title that names both balances has no period.
+        opening_words = bool(_OPENING_WORDS.search(folded))
+        closing_words = bool(_CLOSING_WORDS.search(folded))
+        if opening_words and closing_words:
+            return ColumnPeriod(None, "unknown")
+        if opening_words:
+            return ColumnPeriod((years[-1] if years else report_year) - 1, "opening")
+        if years:
+            return ColumnPeriod(years[-1], "closing")
+        if closing_words:
             return ColumnPeriod(report_year, "closing")
+    elif years:
+        return ColumnPeriod(years[-1], "annual")
     else:
         if _PRIOR_PERIOD.search(folded):
             return ColumnPeriod(report_year - 1, "annual")

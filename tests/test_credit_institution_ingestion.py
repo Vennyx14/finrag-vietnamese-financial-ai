@@ -8,6 +8,8 @@ Because rows were dropped, row indexes in fact IDs differ from the full page.
 import math
 from pathlib import Path
 
+import pytest
+
 from src.financial.schema import (
     SCHEMA_FAMILY_CIRCULAR_200,
     SCHEMA_FAMILY_CREDIT_INSTITUTION,
@@ -15,6 +17,8 @@ from src.financial.schema import (
     FinancialFact,
 )
 from src.ingestion.credit_institution import (
+    ColumnPeriod,
+    column_period,
     extract_credit_institution_facts,
     is_credit_institution,
     mark_duplicate_documents,
@@ -321,6 +325,51 @@ def test_opening_date_column_is_the_previous_year_end():
     opening = items[("customer_loans_gross", 2021)]
     assert (opening.value, opening.period_label, opening.is_comparative) == (41_615_019, "01/01/2022", True)
     assert ("customer_loans_gross", 2022) in items and ("customer_loans_gross", 2023) not in items
+
+
+@pytest.mark.parametrize("header", [
+    "Số đầu năm 2024", "Số đầu năm 2024 Triệu đồng", "Đầu năm 2024", "01/01/2024", "Số dư đầu kỳ 2024",
+    "Số dư đầu năm 2024 VND", "Số đầu năm", "Đầu năm", "Số dư đầu kỳ", "Số đầu năm (Trình bày lại)",
+])
+def test_opening_wording_is_the_previous_year_end_with_or_without_a_year(header):
+    assert column_period(header, "balance_sheet", 2024) == ColumnPeriod(2023, "opening")
+
+
+@pytest.mark.parametrize("header", ["Số cuối năm 2024", "31/12/2024", "Số cuối năm", "Cuối năm 2024 Triệu đồng"])
+def test_closing_wording_is_the_report_year_end(header):
+    assert column_period(header, "balance_sheet", 2024) == ColumnPeriod(2024, "closing")
+
+
+def test_a_title_naming_both_the_opening_and_the_closing_balance_has_no_period():
+    assert column_period("Số cuối năm Số đầu năm 2024", "balance_sheet", 2024) == ColumnPeriod(None, "unknown")
+
+
+# ABB_financial_statements_2020_consolidated, page 9: real rows; the column titles, printed there as
+# "Số cuối năm Triệu đồng" and "Số đầu năm Triệu đồng", are given a year (constructed) as other reports print them.
+ABB_2020_P9_YEARS = page(
+    "Ngân hàng Thương mại Cổ phần An Bình",
+    "BẢNG CẦN ĐỐI KẾ TOẢN HỢP NHẤT",
+    "ngày 31 tháng 12 năm 2020",
+    "B02/TCTD-HN",
+    "<table>"
+    '<tr><td></td><td>Thuyết minh</td><td>Số cuối năm 2020 Triệu đồng</td><td>Số đầu năm 2020 Triệu đồng</td></tr>'
+    '<tr><td colspan="4">TÀI SẢN</td></tr>'
+    '<tr><td>Tiền gửi tại các TCTD khác</td><td>7.1</td><td>24.886.890</td><td>9.706.163</td></tr>'
+    '<tr><td>Cho vay khách hàng</td><td></td><td>62.588.033</td><td>56.070.111</td></tr>'
+    '<tr><td>Cho vay khách hàng</td><td>10</td><td>63.293.151</td><td>56.802.965</td></tr>'
+    '<tr><td>Dự phòng rủi ro cho vay khách hàng</td><td>12</td><td>(705.118)</td><td>(732.854)</td></tr>'
+    "</table>",
+)
+
+
+def test_opening_column_with_a_year_is_the_previous_year_end():
+    items = keyed(extract("ABB_financial_statements_2020_consolidated", {9: ABB_2020_P9_YEARS}).facts)
+    closing = items[("deposits_at_other_credit_institutions", 2020)]
+    opening = items[("deposits_at_other_credit_institutions", 2019)]
+    assert (closing.value, closing.is_comparative) == (24_886_890, False)
+    assert (opening.value, opening.is_comparative, opening.period_label) == (
+        9_706_163, True, "Số đầu năm 2020 Triệu đồng")
+    assert items[("customer_loans_gross", 2019)].value == 56_802_965
 
 
 def test_expenses_printed_positive_get_a_negative_signed_value():
