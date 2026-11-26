@@ -241,6 +241,9 @@ codex.cmd -a never exec --ephemeral --sandbox read-only \
 # Không có `--ignore-user-config`: với cờ đó sandbox từ chối mọi lần đọc.
 # Phải có `< /dev/null`: không có thì Codex treo chờ stdin.
 # Phải có `-c model_reasoning_effort=high`: không có thì Codex chạy ở mức effort none.
+# Ghi chú 2026-11-27 (rà soát pha 2 ngân hàng, hai vòng): stdin phải đóng (`< /dev/null`) nếu không Codex treo;
+# `--ignore-user-config` đưa effort về none và làm sandbox chỉ-đọc từ chối đọc file, nên không dùng cho rà soát;
+# sandbox không chạy được pytest, nên rà soát là đọc tĩnh cộng thử mẫu.
 
 # Antigravity, không giao diện. Lời giao phải bảo nó đọc AGENTS.md.
 "$USERPROFILE/.gemini/bin/agy.exe" -p "<lời giao>" --output-format text

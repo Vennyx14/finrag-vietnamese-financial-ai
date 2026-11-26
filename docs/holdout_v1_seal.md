@@ -27,6 +27,7 @@ No person verifies these labels. Results must say so.
 | Date | IDs | What happened | Decision |
 |---|---|---|---|
 | 2026-11-19 | 3, 5 | A read-only subagent measuring bank questions ran `head` on `questions.jsonl` before filtering to development IDs, so the text of these two sealed questions was shown to it. It did not use them; the coordinator did not read them. | Owner decision 2026-11-19: exclude both from the P5 measurement (244 questions). Briefs now require filtering to development IDs before the first read. |
+| 2026-11-26 | none seen | The brief for the bank phase 2 worker said not to copy `data/processed/holdout/` into the worktree. `scripts/sample_holdout.py::load_ids` returns an empty set when the sealed-ID file is absent, so `scripts/run_question_coverage.py` silently ran all 1,012 questions in the worktree, sealed ones included (known as K55). Per-question outputs (status, metric, message; no question text) went to the worktree manifest and the scratchpad; the worker deleted them unread (self-reported) and saw only development question 1. The coordinator checked that every remaining coverage file holds only the 766 development IDs. | Owner decision 2026-11-26: record the incident, exclude no further questions (P5 still measures 244), and fix the script so it fails when the sealed-ID file is missing, on a separate small branch with cross-vendor review (not built yet; K55). |
 
 ## Evaluation log
 
