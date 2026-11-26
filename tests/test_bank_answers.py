@@ -613,3 +613,16 @@ def test_unknown_unit_reference_rows_make_the_identity_not_run(tmp_path):
     identity = check(response, "bank_identity_total_assets")
     assert identity.status == "NOT_RUN"
     assert identity.message in response.verification.warnings
+
+
+def test_unknown_unit_duplicate_reference_row_is_not_run_not_a_conflict(tmp_path):
+    # Two total-resources rows both print 1,000: one declared in millions, one with an unknown unit
+    # (scale 1). Their normalized values differ only because the unit is unknown, so no conflict
+    # can be established: NOT_RUN with a warning, not FAIL.
+    report = Report("VIB", 2024).balance(2024)
+    report.add(2024, "total_liabilities_and_equity", "TỔNG NỢ PHẢI TRẢ VÀ VỐN CHỦ SỞ HỮU", 1000.0, row=20, page=10)
+    report.facts[-1] = {**report.facts[-1], "unit": None, "unit_status": "unknown", "unit_scale": 1.0}
+    response = app_over(tmp_path, report).ask("Tổng tài sản của VIB cuối năm 2024")
+    identity = check(response, "bank_identity_total_assets")
+    assert identity.status == "NOT_RUN"
+    assert identity.message in response.verification.warnings

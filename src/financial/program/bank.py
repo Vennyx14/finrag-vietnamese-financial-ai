@@ -315,11 +315,19 @@ def _reference_problem(
 ) -> Optional[VerificationCheck]:
     """A check result when a row the identity reads cannot be trusted, else None.
 
-    Two different values for one row refuse (FAIL, so no number is shown), as the resolver
-    refuses two values for the answered row. A row with an unknown unit scale cannot be
-    compared on an assumed scale: NOT_RUN with a warning, never a pass. An absent row is left
-    to the identity (it may have a fallback).
+    A row with an unknown unit scale cannot be compared on an assumed scale: NOT_RUN with a
+    warning, never a pass. This is checked first, because two rows that differ only through an
+    unknown scale do not establish a conflict. Two different values for one row among rows with
+    known units refuse (FAIL, so no number is shown), as the resolver refuses two values for the
+    answered row. An absent row is left to the identity (it may have a fallback).
     """
+    for key in keys:
+        if any(fact.bank_item == key and _usable(fact) and fact.unit_status == "unknown" for fact in facts):
+            return _not_run(
+                name,
+                f"Chưa đối chiếu được đẳng thức vì không xác định được đơn vị của dòng {_KEY_NAMES.get(key, key)} "
+                f"({where}).",
+            )
     for key in keys:
         found = [fact for fact in facts if fact.bank_item == key and _usable(fact)]
         if not found:
@@ -331,13 +339,6 @@ def _reference_problem(
                 name, False,
                 f"Dòng {_KEY_NAMES.get(key, key)} có nhiều giá trị khác nhau ({values}) trong cùng báo cáo và cột "
                 f"năm ({where}), nên không đối chiếu được đẳng thức.",
-            )
-    for key in keys:
-        if any(fact.bank_item == key and _usable(fact) and fact.unit_status == "unknown" for fact in facts):
-            return _not_run(
-                name,
-                f"Chưa đối chiếu được đẳng thức vì không xác định được đơn vị của dòng {_KEY_NAMES.get(key, key)} "
-                f"({where}).",
             )
     return None
 
