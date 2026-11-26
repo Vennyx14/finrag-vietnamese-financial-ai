@@ -170,7 +170,7 @@ Counts change often; the authoritative, dated record is [AGENTS.md](AGENTS.md) S
 
 | Measurement | Result | Provenance |
 |---|---|---|
-| Test suite | **1743 passed, 0 failed, 1 skipped** (the skip is a Windows symlink test) | Reported by the workers who ran `python -m pytest -rs -q`, Python 3.11.9, 2026-11-26/27, on branch `banks-answer`; the P4.2 branch had 1554 passed, 1 skipped, and `main` after P4.5 had 1499 passed, 1 skipped |
+| Test suite | **1805 passed, 0 failed, 1 skipped** (the skip is a Windows symlink test) | Reported by the worker who ran `python -m pytest -rs -q`, Python 3.11.9, 2026-11-27, on branch `k49-k55`; `banks-answer` had 1743 passed, 1 skipped; the P4.2 branch had 1554 passed, 1 skipped, and `main` after P4.5 had 1499 passed, 1 skipped |
 | Reasoning regression benchmark | 25/25 valid cases correct, 5/5 invalid rejected | Reported in AGENTS.md Section 2; 30 self-authored cases, regression only |
 | Verification regression benchmark | 30/30 valid accepted, 30/30 injected mutations rejected | Reported in AGENTS.md Section 2; 60 self-authored cases; mutations are applied after reasoning, so this tests tamper detection, not wrong-fact selection |
 | Answer coverage, layer 3 off | 195 of 766 development questions (25.5%, Wilson 95% 22.5–28.7%; 123 SUCCESS, 72 WARNING, 570 ERROR, 1 REJECTED), from 166 before bank phase 2 and 141 before P4.5; this is coverage, not accuracy | Reported by the workers, 2026-11-26/27, branch `banks-answer`: `python scripts/run_question_coverage.py`, committed in `data/manifests/question_coverage.csv` (status counts and interval recomputed from that file) |
