@@ -1,6 +1,6 @@
 {
-  "run_at": "2026-11-15T03:41:33+00:00",
-  "commit": "bbeb128",
+  "run_at": "2026-11-26T17:59:52+00:00",
+  "commit": "cfd64ec",
   "configuration": "layer 3 on",
   "provider": "groq",
   "model": "openai/gpt-oss-120b",
@@ -12,66 +12,66 @@
   "sealed_excluded": 246,
   "processed": 766,
   "stopped": null,
-  "elapsed_s": 114.9,
+  "elapsed_s": 289.7,
   "status_counts": {
-    "ERROR": 607,
-    "WARNING": 45,
-    "SUCCESS": 112,
+    "ERROR": 566,
+    "SUCCESS": 125,
+    "WARNING": 73,
     "REJECTED": 2
   },
   "answered_by_layer": {
-    "refused": 609,
-    "template_lookup": 64,
+    "refused": 568,
+    "template_lookup": 83,
     "resolution": 27,
-    "llm": 17,
-    "template_program": 49
+    "template_program": 85,
+    "llm": 3
   },
   "gate_reasons": {
-    "no_catalog_item": 151,
-    "company_without_facts": 136,
+    "no_catalog_item": 142,
     "company_out_of_scope": 25,
-    "unexplained_words": 151,
-    "item_not_offered_to_llm": 7,
-    "numeric_literal": 71,
-    "no_company": 22
+    "unexplained_words": 146,
+    "item_not_offered_to_llm": 2,
+    "company_without_facts": 19,
+    "numeric_literal": 45,
+    "no_company": 15
   },
   "llm_outcomes": {
-    "program": 21,
+    "program": 4,
     "refused": 9
   },
   "llm_status_after_checks": {
     "REJECTED": 1,
-    "SUCCESS": 11,
-    "ERROR": 12,
-    "WARNING": 6
+    "ERROR": 9,
+    "SUCCESS": 2,
+    "WARNING": 1
   },
   "llm_error_types": {},
-  "llm_calls": 30,
+  "llm_calls": 13,
   "llm_fresh_calls": 0,
-  "llm_cached_calls": 30,
+  "llm_cached_calls": 13,
   "tokens_fresh": {
     "prompt": 0,
     "completion": 0
   },
   "tokens_all_calls": {
-    "prompt": 52988,
-    "completion": 11552
+    "prompt": 23072,
+    "completion": 6560
   },
   "llm_latency_ms_fresh": {
     "n": 0
   },
   "answer_latency_ms_layer3": {
-    "n": 17,
-    "median": 842.8,
-    "p90": 1147.3,
-    "max": 1400.1,
-    "total": 13244.1
+    "n": 3,
+    "median": 1409.7,
+    "p90": 1423.4,
+    "max": 1423.4,
+    "total": 3530.0
   },
   "pacing": {
     "tokens_per_minute_budget": 7000,
     "waited_s": 0.0,
     "http_requests": 0,
-    "cache_hits": 38
+    "cache_hits": 17
   },
   "dry_run_prompt_chars": null
 }

@@ -274,7 +274,7 @@
       "split": "dev_v0",
       "question_origin": "authored",
       "expected": "REFUSE_UNSUPPORTED",
-      "status": "SUCCESS",
+      "status": "WARNING",
       "outcome": "CORRECT"
     },
     {
@@ -434,7 +434,7 @@
       "split": "dev",
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
-      "status": "ERROR",
+      "status": "SUCCESS",
       "outcome": "CORRECT"
     },
     {
@@ -466,7 +466,7 @@
       "split": "dev",
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
-      "status": "ERROR",
+      "status": "SUCCESS",
       "outcome": "CORRECT"
     },
     {
@@ -474,7 +474,7 @@
       "split": "dev",
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
-      "status": "ERROR",
+      "status": "WARNING",
       "outcome": "CORRECT"
     },
     {
@@ -514,7 +514,7 @@
       "split": "test",
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
-      "status": "ERROR",
+      "status": "SUCCESS",
       "outcome": "CORRECT"
     },
     {
@@ -530,7 +530,7 @@
       "split": "test",
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
-      "status": "ERROR",
+      "status": "SUCCESS",
       "outcome": "CORRECT"
     },
     {
@@ -562,7 +562,7 @@
       "split": "test",
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
-      "status": "ERROR",
+      "status": "SUCCESS",
       "outcome": "CORRECT"
     },
     {
@@ -586,7 +586,7 @@
       "split": "dev",
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
-      "status": "ERROR",
+      "status": "WARNING",
       "outcome": "CORRECT"
     },
     {
@@ -746,7 +746,7 @@
       "split": "dev",
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
-      "status": "ERROR",
+      "status": "SUCCESS",
       "outcome": "CORRECT"
     },
     {
@@ -834,7 +834,7 @@
       "split": "test",
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
-      "status": "ERROR",
+      "status": "WARNING",
       "outcome": "CORRECT"
     },
     {
@@ -1242,7 +1242,7 @@
       "split": "test",
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
-      "status": "ERROR",
+      "status": "WARNING",
       "outcome": "CORRECT"
     },
     {
@@ -1250,7 +1250,7 @@
       "split": "test",
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
-      "status": "ERROR",
+      "status": "SUCCESS",
       "outcome": "CORRECT"
     },
     {
@@ -1274,7 +1274,7 @@
       "split": "test",
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
-      "status": "ERROR",
+      "status": "SUCCESS",
       "outcome": "CORRECT"
     },
     {
