@@ -1,0 +1,37 @@
+# Task p5-tools: tools for the one-time sealed-holdout measurement (P5 stage A)
+
+- Coordinator: the owner's Claude Code session in the main checkout (the owner approved starting P5 on 2026-11-27).
+- Call chain: coordinator → Claude Code worker (`finrag-worker-deep` behaviour, Opus, max effort). Afterwards: Codex read-only review (different vendor, AGENTS.md Section 10 rule 13).
+- Checkout: `E:/Project/finrag-vietnamese-financial-ai/.claude/worktrees/p5-tools`, branch `p5-tools`, base `main` c79ffdb.
+- Interpreter: Python 3.11.9 (`C:/Users/admin/AppData/Local/Programs/Python/Python311/python`).
+- Data copied from the main checkout (not rebuilt): `data/processed/` without `llm_cache/` and without `holdout/`; `data/benchmark/`; `data/external/ViFinQA/`. The sealed-ID file is not in this checkout, and no sealed question, sealed ID list or sealed text was read. No coverage runner was run.
+
+## Items
+
+1. **Label format and stage-B procedure**: `docs/holdout_v1_labels.md` (silver v2 field names where silver has the field; operands with exact provenance; programs; gold units; batches, ledger, mandatory source-reading steps, refusals, uncertain labels, freezing; how stage C runs).
+2. **Independent calculator**: `scripts/compute_holdout_answers.py`. Imports nothing from `src/`. Validates each label, re-reads every cited OCR cell, parses printed numbers and units with its own rules, runs the label's program with Decimal arithmetic (identity, abs, sum, difference, ratio, pct_change, mean, median, max, min, argmax, argmin, cagr), converts to the gold unit, fills the computed fields (`--write`) and reports hand-written values that disagree. Prints counts only; per-label findings go to a file next to the labels.
+3. **Holdout scorer**: `scripts/evaluate_holdout.py`. Refuses to run (exit 2, nothing written) unless the freeze, the seal, the facts, the labels, the output paths and the run log all check out; asks `FinRAGApplication` once per question with layer 3 off or on (the layer-3 planner built as `scripts/run_layer3_coverage.py` builds it, paced for Groq, with its own LLM cache under `data/processed/holdout/`); scores with `scripts/evaluate_silver.py::score_case`; prints aggregate scores only, the P5.1 gate verdict and a row for the evaluation log. `--dev-silver` runs the same scoring on silver v2 and never touches the sealed set.
+4. **Seal doc**: a "P5 records" section in `docs/holdout_v1_seal.md` with the three rows the tools read (freeze commit, facts parquet SHA-256, labels file SHA-256), all "not recorded yet".
+
+Not in this task: any label, the freeze tag, any run on the sealed set, `AGENTS.md` and `docs/development_plan.md` (the coordinator's docs commit after the review), application code, silver or benchmark files.
+
+## Decisions built into the tools (to check in review, and for the owner before the merge)
+
+1. **Freeze check.** HEAD must be the tag `p5-freeze` or a descendant in which only `.md` files changed, the seal doc must record the tag's commit, and the working tree must be clean, untracked files included. The brief asked for HEAD equal to the tag, but the label hash, the freeze commit and the evaluation log are committed to the seal doc after the tag (labels are made after the freeze, seal rule 3), so HEAD cannot stay on the tag. FinRAG reads no Markdown at run time; renames are listed under both names, so a code file cannot be renamed into a `.md`.
+2. **Facts parquet hash.** The facts parquet is gitignored, so the git check does not cover it; the scorer requires its SHA-256 to equal the value recorded at the freeze.
+3. **Named winner.** For argmax/argmin labels a matching number counts as correct only if the answer also names an accepted label. Stricter than the silver scorer, which compares numbers only.
+4. **Refusal of another kind** (the SV1_0617 case) is scored by `score_case` unchanged: `WRONG_REFUSAL`, reported as its own count; it shows no number, so it is neither verified-wrong nor over-refusal and does not affect the gate.
+5. **Uncertain labels** count in the gate like the others; certain and uncertain labels are also reported separately.
+6. **Gate verdict per configuration** (P5.1): `PASS` (0 wrong, upper Wilson bound at most 5%), `FAIL_SAMPLE_SIZE_ONLY` (0 wrong, too few answered), `FAIL` (any verified-wrong answer, even where the Wilson bound alone would pass). Which verdict decides which layer is left to P5.6.
+7. **Units.** Holdout labels may use `đồng/cổ phiếu`, `cổ phiếu` and `percentage_points`; the scorer maps them to the silver scorer's `VND` (scale 1) and `percentage` before `score_case`, which is unchanged (K39, K30).
+8. **Default tolerance** `rel_tol` 1e-9, `abs_tol` 1e-9, ceiling 1e-6: a misread digit such as GAS 2018 line 440 (10 million đồng) must count as wrong; silver's 1e-4 would accept it. On silver v2 (layer 3 off) all 77 answers scored correct were within 1e-12 of their labels, so the tight default turns no correct silver answer into a wrong one. The same figure printed at two precisions is an alternative, not a looser tolerance.
+9. **Once only.** A configuration that completed, or whose run never logged an end, needs `--owner-approved-rerun NOTE`; a run stopped before scoring (LLM transport failure, Ctrl-C) is logged as aborted and may start again. Application logging is silenced during the sealed run, because the error log of an unclassified reasoning error names the company, year and item.
+
+## Report
+
+Measurements (worker's runs, Python 3.11.9, 2026-11-27, base c79ffdb):
+
+- `python -m pytest -rs -q`: 1937 passed, 0 failed, 1 skipped (the Windows symlink test in `tests/test_codex_workspace.py`). The k49-k55 task file reports 1805 passed and 1 skipped on this base; the 132 new tests are 79 in `tests/test_compute_holdout_answers.py` and 53 in `tests/test_evaluate_holdout.py`.
+- Each guard was shown to matter: with the guard broken its test fails, and with the code restored the test passes (33 deliberate breaks by a scratch script, not committed): the freeze tag, the recorded freeze commit, the clean tree, non-Markdown changes and renames after the freeze, the sealed-ID file and its hash, the excluded questions, the question count, the labels file, its hash, the question text, the recomputation, the facts hash, gitignored outputs, the once-only guard, a run with no logged end, silenced logging, aggregate-only output, the named-winner rule, the unit mapping, the P5.1 verdict, and in the calculator the cell re-read, parentheses as negative, percent scaling, growth over |base|, table-unit scaling, percentage points, the tolerance ceiling, hand-value mismatches, `--write` after the freeze, the number format and Unicode forms of row cells.
+- Silver v2 through the holdout scorer (`python scripts/evaluate_holdout.py --dev-silver`, layer 3 off): 147 of 148 correct, verified-wrong 0 of 77 answered, over-refusal 0 of 51, one wrong refusal (SV1_0617, REJECTED). `python scripts/evaluate_silver.py` in the same checkout: 147/148, `verified_wrong` 0, the same miss; the per-question outcomes of the two scorers are identical (`test_silver_v2_through_the_holdout_scorer_matches_evaluate_silver`). All 77 answers scored correct are within 1e-12 of their labels. Silver labels were made by an LLM and accepted by the owner; no person verified them.
+- No data was rebuilt, no coverage runner and no LLM call ran, `.env` was not read, and the sealed-ID file is not in this checkout.
