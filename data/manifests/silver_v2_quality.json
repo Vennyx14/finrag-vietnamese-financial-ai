@@ -3,33 +3,33 @@
   "label_note": "LLM-prefilled labels accepted by the owner; not human-verified gold.",
   "overall": {
     "cases": 148,
-    "correct": 136,
+    "correct": 147,
     "correct_wilson_95": [
-      0.8636,
-      0.953
+      0.9627,
+      0.9988
     ],
     "answerable_by_system": 51,
     "execution_correct": 51,
     "over_refusals": 0,
     "wrong_answers": 0,
-    "over_answers": 11,
+    "over_answers": 0,
     "wrong_refusals": 1,
-    "verified_wrong": 11
+    "verified_wrong": 0
   },
   "verbatim_vifinqa": {
     "cases": 133,
-    "correct": 121,
+    "correct": 132,
     "correct_wilson_95": [
-      0.8489,
-      0.9476
+      0.9586,
+      0.9987
     ],
     "answerable_by_system": 41,
     "execution_correct": 41,
     "over_refusals": 0,
     "wrong_answers": 0,
-    "over_answers": 11,
+    "over_answers": 0,
     "wrong_refusals": 1,
-    "verified_wrong": 11
+    "verified_wrong": 0
   },
   "authored": {
     "cases": 15,
@@ -49,18 +49,18 @@
   "per_split": {
     "dev": {
       "cases": 68,
-      "correct": 64,
+      "correct": 68,
       "correct_wilson_95": [
-        0.8583,
-        0.9769
+        0.9465,
+        1.0
       ],
       "answerable_by_system": 28,
       "execution_correct": 28,
       "over_refusals": 0,
       "wrong_answers": 0,
-      "over_answers": 4,
+      "over_answers": 0,
       "wrong_refusals": 0,
-      "verified_wrong": 4
+      "verified_wrong": 0
     },
     "dev_v0": {
       "cases": 30,
@@ -79,50 +79,50 @@
     },
     "test": {
       "cases": 50,
-      "correct": 42,
+      "correct": 49,
       "correct_wilson_95": [
-        0.7149,
-        0.9166
+        0.895,
+        0.9965
       ],
       "answerable_by_system": 9,
       "execution_correct": 9,
       "over_refusals": 0,
       "wrong_answers": 0,
-      "over_answers": 7,
+      "over_answers": 0,
       "wrong_refusals": 1,
-      "verified_wrong": 7
+      "verified_wrong": 0
     }
   },
   "per_expected_behavior": {
     "REFUSE_INSUFFICIENT_EVIDENCE": {
       "cases": 16,
-      "correct": 10,
+      "correct": 16,
       "correct_wilson_95": [
-        0.3864,
-        0.8152
+        0.8064,
+        1.0
       ],
       "answerable_by_system": 0,
       "execution_correct": 0,
       "over_refusals": 0,
       "wrong_answers": 0,
-      "over_answers": 6,
+      "over_answers": 0,
       "wrong_refusals": 0,
-      "verified_wrong": 6
+      "verified_wrong": 0
     },
     "REFUSE_UNSUPPORTED": {
       "cases": 81,
-      "correct": 75,
+      "correct": 80,
       "correct_wilson_95": [
-        0.8477,
-        0.9656
+        0.9333,
+        0.9978
       ],
       "answerable_by_system": 0,
       "execution_correct": 0,
       "over_refusals": 0,
       "wrong_answers": 0,
-      "over_answers": 5,
+      "over_answers": 0,
       "wrong_refusals": 1,
-      "verified_wrong": 5
+      "verified_wrong": 0
     },
     "RESOLVE_AND_CALCULATE": {
       "cases": 51,
@@ -435,7 +435,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
       "status": "SUCCESS",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0705",
@@ -467,7 +467,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
       "status": "SUCCESS",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0663",
@@ -515,7 +515,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
       "status": "SUCCESS",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0237",
@@ -531,7 +531,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
       "status": "SUCCESS",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0004",
@@ -563,7 +563,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
       "status": "SUCCESS",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0283",
@@ -587,7 +587,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
       "status": "WARNING",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0023",
@@ -747,7 +747,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
       "status": "SUCCESS",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0125",
@@ -835,7 +835,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
       "status": "WARNING",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0178",
@@ -1243,7 +1243,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
       "status": "WARNING",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0875",
@@ -1251,7 +1251,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_INSUFFICIENT_EVIDENCE",
       "status": "SUCCESS",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0834",
@@ -1275,7 +1275,7 @@
       "question_origin": "verbatim",
       "expected": "REFUSE_UNSUPPORTED",
       "status": "SUCCESS",
-      "outcome": "OVER_ANSWER"
+      "outcome": "CORRECT"
     },
     {
       "case_id": "SV1_0094",

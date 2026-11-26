@@ -84,3 +84,31 @@ Why: the label said `REFUSE_UNSUPPORTED` ("Ngoài 8 chỉ tiêu, hoặc nhiều 
 - Result after the change: silver v2 147/148, `verified_wrong` 0 (the one miss is still question 617).
 
 Backup of the file before the change: the agent's scratchpad copy `silver_v2.before_2026-11-17.jsonl` (`C:\Users\admin\AppData\Local\Temp\claude\b6d150d200f5e252\9294cde4-6d29-4d78-a1a2-d6072548ab48\scratchpad\`).
+
+## 2026-11-26: `data/processed/gold_drafts/silver_v2.jsonl`, post-hoc values for 11 bank labels (bank phase 2)
+
+Approved by the project owner on 2026-11-26 for exactly these 11 labels, after the first regression run of bank phase 2 (branch `banks-answer`). SHA-256 of the file before: `3c6ec0aba3325e87b7f3b930546550ab247763480fa30ad9841b32d766111741`; after: `75c06b6746d171b004085423afc84866dd6e95eb9670d27dd6994dcfe066ef24`. The other 137 lines are byte for byte unchanged. The scorer (`scripts/evaluate_silver.py`) was not changed.
+
+Why: these labels were written when the 22 credit institutions had no facts (K17). They expected a refusal and had no value ("Ngân hàng: không có dữ kiện trong parquet."), which recorded what the system could do at the time. The owner put bank statements in scope on 2026-11-19 and approved the ten phase-2 items and wordings on 2026-11-22. With bank phase 2 these questions are answered, so the scorer counted them as over-answers inside `verified_wrong` (silver 136/148, `verified_wrong` 11).
+
+How: each operand was read from the raw OCR page with the `finrag-source-reading` script `show_source.py` (page, table, row, column header, raw cell, unit text). Answers were computed with `Decimal` by a script that imports nothing from `src/`. Values follow the latest-report policy (K22). Every operand below agrees with the first-reported figure, where an earlier report exists. **The labeller (an agent, `claude-opus-5-5`) had already seen the system's answers, so these are post-hoc labels for regression only, not independent accuracy labels.** No person verified them. Every page value agreed with the system's answer; no mismatch was found.
+
+Values (unit as in the label; the reports are in triệu VND):
+
+- `SV1_0040` (40, VIB profit after tax 2020, consolidated): 4.642.334 triệu đồng. VIB 2021 consolidated p11 row "Lợi nhuận sau thuế", column "2020 Triệu VND". Cross-check: same page 5.803.007 − 1.160.673; the VIB 2020 consolidated report prints the same figure.
+- `SV1_0329` (329, ACB profit after tax 2024, separate): 16.085.199 triệu đồng. ACB 2025 separate p10 row XIII, column "Năm 2024 Triệu VND". Cross-check: 20.118.964 − 4.033.765; the 2024 separate report prints the same figure.
+- `SV1_0044` (44, STB total assets end 2016, consolidated): 332.023.043 triệu đồng. STB 2017 consolidated p10 row "TỔNG TÀI SẢN", column "Số đầu năm". Cross-check: total resources on p11 is the same; the 2016 report p8 prints the same figure.
+- `SV1_0064` (64, STB total assets end 2021, consolidated): 521.117.123 triệu đồng. STB 2022 consolidated p8, column "Số đầu năm". Cross-check: total resources on p9; the 2021 report p8.
+- `SV1_0152` (152, SGB total assets end 2023, consolidated): 31.500.625 triệu đồng. SGB 2024 consolidated p9 row "TỔNG TÀI SẢN CÓ", column "31/12/2023", unit "Triệu Đồng Việt Nam". Cross-check: the 2023 consolidated report p9.
+- `SV1_0220` (220, BID gross customer loans end 2023, separate): 1.740.391.368 triệu đồng. BID 2024 separate p9 row "1. Cho vay khách hàng" under VI, column "31/12/2023". Cross-check: net 1.700.986.316 = 1.740.391.368 − 39.405.052; the 2023 separate report p8.
+- `SV1_0242` (242, MBB intangible fixed assets end 2021, separate): 1.017.134 triệu đồng. MBB 2022 separate (`_1` copy) p10 row "Tài sản cố định vô hình", column "31/12/2021". Cross-check: the 2021 separate report.
+- `SV1_0235` (235, HDB loan loss provision end 2018, consolidated): 1.339.925 triệu đồng, by size. HDB 2018 consolidated p8 row "Dự phòng rủi ro cho vay khách hàng", printed "(1.339.925)", column "Số cuối năm". Cross-check: 123.131.648 − 1.339.925 = 121.791.723 on the same page. This is one report only.
+- `SV1_0694` (694, SGB total liabilities to total assets end 2015, separate): 81,53201278754366 %. SGB 2016 separate: p10 "TỔNG NỢ PHẢI TRẢ" 14.968.812 and p9 "TỔNG TÀI SẢN CÓ" 18.359.429, column "31/12/2015". Cross-check: the 2015 separate report p3 and p4.
+- `SV1_0875` (875, STB mean total assets 2016, 2017, 2022 and 2025, separate): 547,26316925 nghìn tỷ đồng. The operands are 329.187.491 (2017 report p10), 364.016.293 (2018 report p8), 587.216.341 (2023 report p9) and 908.632.552 (2025 report p7). Cross-check: the first reports print the same figures.
+- `SV1_0693` (693, VCB intangible to fixed assets end 2025, separate): 31,38562210925876 %. VCB 2025 separate p8: "Tài sản cố định vô hình" 2.504.438 and "Tài sản cố định" 7.979.571. Cross-check: 5.475.133 + 2.504.438 = 7.979.571 on the same page. This is one report only.
+
+What changed in each record: `gold_value`, `gold_value_exact`, `gold_unit`, `value_labelled` False → True, `ground_truth_status` → ANSWERABLE, `review_status` llm_prefilled → llm_labelled_post_hoc, `operands`, `calculation`, `cross_check`, `answer_kind`, `evidence_confidence` (HAI_NGUON, or MOT_NGUON for 235 and 693), `label_origin` = `post_hoc_after_system_answer_2026-11-26`, `labelled_on`, and the note (the previous note is kept inside it). `expected_system_behavior` is unchanged, as for `SV1_0663` and `SV1_0795`.
+
+- Result after the change: silver v2 147/148, `verified_wrong` 0 (the one miss is still question 617).
+
+Backup of the file before the change: the agent's scratchpad copy `silver_v2.before_2026-11-26.jsonl` (`C:\Users\admin\AppData\Local\Temp\claude\b6d150d200f5e252\89430123-a074-4702-a792-120113f59ba4\scratchpad\`).
