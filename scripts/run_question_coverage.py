@@ -17,14 +17,17 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from scripts.sample_holdout import load_ids
+from scripts.sample_holdout import SealedIdsMissing, sealed_ids_for
 from src.application.service import FinRAGApplication
 
+QUESTIONS_PATH = PROJECT_ROOT / "data" / "external" / "ViFinQA" / "questions" / "questions.jsonl"
+OUTPUT_CSV_PATH = PROJECT_ROOT / "data" / "manifests" / "question_coverage.csv"
 
-def run_coverage(
-    questions_path: Path = PROJECT_ROOT / "data" / "external" / "ViFinQA" / "questions" / "questions.jsonl",
-    output_csv_path: Path = PROJECT_ROOT / "data" / "manifests" / "question_coverage.csv",
-):
+
+def run_coverage(questions_path: Path = None, output_csv_path: Path = None):
+    """Run every development question; raise SealedIdsMissing (nothing written) without the seal (K55)."""
+    questions_path = questions_path or QUESTIONS_PATH
+    output_csv_path = output_csv_path or OUTPUT_CSV_PATH
     print("=" * 80)
     print("FinRAG — M0 Question Coverage Audit (ViFinQA 1,012 Questions)")
     print("=" * 80)
@@ -41,8 +44,9 @@ def run_coverage(
             if line:
                 questions.append(json.loads(line))
 
-    # Sealed questions stay out of every development report.
-    sealed = load_ids()
+    # Sealed questions stay out of every development report. Without the sealed-ID file this
+    # raises before anything is asked or written, unless every question is a development ID.
+    sealed = sealed_ids_for(int(item["id"]) for item in questions)
     questions = [item for item in questions if int(item["id"]) not in sealed]
 
     total_q = len(questions)
@@ -157,5 +161,14 @@ def run_coverage(
     print("=" * 80)
 
 
+def main() -> int:
+    try:
+        run_coverage()
+    except SealedIdsMissing as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
 if __name__ == "__main__":
-    run_coverage()
+    sys.exit(main())

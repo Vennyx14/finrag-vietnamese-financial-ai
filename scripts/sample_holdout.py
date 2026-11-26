@@ -18,13 +18,14 @@ from pathlib import Path
 import random
 import re
 import sys
-from typing import Dict, List, Set
+from typing import Dict, Iterable, List, Set
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATASET_DIR = REPO_ROOT / "data" / "external" / "ViFinQA"
 HOLDOUT_PATH = REPO_ROOT / "data" / "processed" / "holdout" / "holdout_v1_ids.json"
 SILVER_PATH = REPO_ROOT / "data" / "processed" / "gold_drafts" / "silver_v1.jsonl"
 FACTS_PATH = REPO_ROOT / "data" / "processed" / "financial_facts.parquet"
+DEVELOPMENT_IDS_PATH = REPO_ROOT / ".codex" / "development_question_ids.json"
 
 TARGET_SIZE = 300
 SEED = 20261104
@@ -60,11 +61,56 @@ def load_questions() -> Dict[int, str]:
     return {int(r["id"]): r["question"] for r in rows}
 
 
+class SealedIdsMissing(RuntimeError):
+    """The sealed-ID file is missing, so sealed questions cannot be told apart (K55)."""
+
+
+def _missing_message() -> str:
+    return (
+        f"Sealed-ID file missing: {HOLDOUT_PATH}. Sealed questions cannot be excluded, so nothing is run. "
+        "Copy the file from the main checkout, or restrict the questions to the frozen development IDs "
+        f"({DEVELOPMENT_IDS_PATH.name})."
+    )
+
+
+def holdout_exists() -> bool:
+    """Whether the holdout has been sealed (the sealed-ID file exists)."""
+    return HOLDOUT_PATH.exists()
+
+
 def load_ids() -> Set[int]:
-    """Return the sealed IDs, or an empty set when no holdout exists."""
+    """Return the sealed IDs. Fail closed: raise SealedIdsMissing when the file is missing (K55)."""
     if not HOLDOUT_PATH.exists():
-        return set()
+        raise SealedIdsMissing(_missing_message())
     return set(json.loads(HOLDOUT_PATH.read_text(encoding="utf-8"))["ids"])
+
+
+def load_development_ids() -> Set[int]:
+    """Return the frozen development IDs, or an empty set when the file is missing or fails its hash."""
+    try:
+        meta = json.loads(DEVELOPMENT_IDS_PATH.read_text(encoding="utf-8"))
+        ids = [int(i) for i in meta["ids"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+    if len(set(ids)) != len(ids) or meta.get("sha256") != seal_hash(ids):
+        return set()
+    return set(ids)
+
+
+def sealed_ids_for(question_ids: Iterable[int]) -> Set[int]:
+    """Return which of these questions are sealed, failing closed (K55).
+
+    With the sealed-ID file, the sealed IDs among them. Without it, an empty set only when
+    every question is one of the frozen development IDs (for example a Codex worker checkout
+    whose question file is filtered to them); otherwise SealedIdsMissing is raised.
+    """
+    ids = {int(i) for i in question_ids}
+    if holdout_exists():
+        return ids & load_ids()
+    development = load_development_ids()
+    if development and ids <= development:
+        return set()
+    raise SealedIdsMissing(_missing_message())
 
 
 def seal_hash(ids: List[int]) -> str:
@@ -72,7 +118,7 @@ def seal_hash(ids: List[int]) -> str:
 
 
 def main() -> int:
-    if HOLDOUT_PATH.exists():
+    if holdout_exists():
         print(f"Already sealed: {HOLDOUT_PATH}")
         return 1
 

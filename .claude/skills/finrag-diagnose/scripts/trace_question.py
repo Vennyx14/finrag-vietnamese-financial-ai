@@ -34,9 +34,13 @@ def find_repo_root(start: Path) -> Path:
 
 def question_by_id(root: Path, qid: int) -> str:
     sys.path.insert(0, str(root))
-    from scripts.sample_holdout import load_ids  # the seal's own loader
+    from scripts.sample_holdout import SealedIdsMissing, sealed_ids_for  # the seal's own loader
 
-    if qid in load_ids():
+    try:
+        sealed = sealed_ids_for([qid])
+    except SealedIdsMissing as error:  # fail closed (K55)
+        raise SystemExit(f"Question {qid} is not a frozen development ID and the sealed-ID file is missing. Refused. {error}")
+    if qid in sealed:
         raise SystemExit(f"Question {qid} is in the sealed holdout. Refused: its text and results must not be read during development.")
     path = root / "data" / "external" / "ViFinQA" / "questions" / "questions.jsonl"
     for line in path.read_text(encoding="utf-8").splitlines():

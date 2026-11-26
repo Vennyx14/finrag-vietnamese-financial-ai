@@ -2,8 +2,9 @@
 """Run the development questions with the LLM planner (layer 3) on (plan step P3.6).
 
 The sealed holdout is excluded exactly as scripts/run_question_coverage.py excludes
-it (scripts.sample_holdout.load_ids); no sealed question is asked or printed. Only
-questions that resolve_query and the template planner refuse, and that pass the
+it (scripts.sample_holdout.sealed_ids_for, which refuses to run without the
+sealed-ID file unless every question is a frozen development ID); no sealed
+question is asked or printed. Only questions that resolve_query and the template planner refuse, and that pass the
 layer-3 gate, reach the LLM. Replies are cached in data/processed/llm_cache/, so a
 rerun gives the same replies and costs no request.
 
@@ -41,7 +42,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts.evaluate_silver import evaluate as evaluate_silver
-from scripts.sample_holdout import load_ids
+from scripts.sample_holdout import SealedIdsMissing, sealed_ids_for
 from src.application.models import FinRAGResponse, ResponseStatus
 from src.application.service import FinRAGApplication
 from src.financial.program.llm_planner import DEFAULT_PLANNER_MAX_TOKENS, SYSTEM_PROMPT, LLMPlanner
@@ -236,7 +237,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     questions = [json.loads(line) for line in QUESTIONS_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
-    sealed = load_ids()
+    try:
+        sealed = sealed_ids_for(int(item["id"]) for item in questions)
+    except SealedIdsMissing as error:  # fail closed before anything is asked or written (K55)
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
     development = [item for item in questions if int(item["id"]) not in sealed]
     print(f"{len(development)} development questions ({len(sealed)} sealed questions excluded)")
 
