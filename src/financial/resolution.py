@@ -62,6 +62,24 @@ OUT_OF_SCOPE_REQUESTS = (
     ),
 )
 
+# K49: profit paid or distributed to owners (dividends) and profit of or from subsidiaries,
+# joint ventures or associates are other items than the company's Lợi nhuận sau thuế. No
+# catalog line holds them, so they are refused before both planners (no template plan, no
+# LLM call). The profit word must stand next to the verb or the investee, so a formula such
+# as "lợi nhuận sau thuế chia cho vốn chủ sở hữu" or the parent's share of profit
+# ("lợi nhuận sau thuế của cổ đông công ty mẹ") is not matched.
+_PAY = r"(?:chia|trả|chi trả|phân phối)"
+_OWNERS = r"(?:các )?(?:cổ đông|chủ sở hữu)"
+_INVESTEE = r"(?:các )?(?:công ty (?:con|liên doanh|liên kết)|liên doanh|liên kết)"
+PROFIT_LOOKALIKES = (
+    re.compile(
+        rf"\blợi nhuận (?:đã |được )?{_PAY}(?: cho)? {_OWNERS}\b"
+        rf"|\b{_PAY} lợi nhuận(?: cho)? {_OWNERS}\b"
+        rf"|\blợi nhuận (?:để |dùng để )?{_PAY} cổ tức\b"
+    ),
+    re.compile(rf"\blợi nhuận (?:(?:sau|trước) thuế |thuần |ròng )?(?:của|từ|trong|tại) {_INVESTEE}\b"),
+)
+
 _COMPARISON = r"(?:(?:cao|thấp|lớn|nhỏ|nhiều|ít|bé|kém) hơn|trên|dưới|bằng|vượt(?: quá)?|ít nhất|tối thiểu|tối đa|không quá)"
 THRESHOLD_COMPARISON = re.compile(
     rf"(?:\b{_COMPARISON}\s+|[<>]=?\s*|[≤≥]\s*)(?:mức\s+)?[+-]?\d+(?:[.,]\d+)*"
@@ -207,6 +225,22 @@ def resolve_query(
             return ResolutionResult(
                 status=ResolutionStatus.UNSUPPORTED,
                 reason=reason,
+                is_terminal_refusal=True,
+                raw_query=text,
+            )
+    for pattern in PROFIT_LOOKALIKES:
+        match = pattern.search(intent_text)
+        if match:
+            return ResolutionResult(
+                status=ResolutionStatus.UNSUPPORTED,
+                reason=(
+                    f"Câu hỏi nêu khoản mục '{match.group(0)}', không phải Lợi nhuận sau thuế của doanh nghiệp."
+                ),
+                actionable_guidance=(
+                    f"Khoản mục '{match.group(0)}' (lợi nhuận chia hoặc trả cho chủ sở hữu, cổ tức, hoặc lợi "
+                    "nhuận của, từ công ty con, công ty liên doanh, liên kết) khác với Lợi nhuận sau thuế của "
+                    "doanh nghiệp, và FinRAG chưa hỗ trợ khoản mục này."
+                ),
                 is_terminal_refusal=True,
                 raw_query=text,
             )
