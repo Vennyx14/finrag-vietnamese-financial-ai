@@ -30,6 +30,14 @@ from src.application.models import (
 )
 from src.financial.calculator import InvalidNumericValueError, UnitMismatchError, ZeroDenominatorError
 from src.financial.metrics import MetricRegistry, default_metric_registry
+from src.financial.program.bank import (
+    BANK_REFUSAL,
+    BankDataError,
+    bank_comparative_checks,
+    bank_identity_checks,
+    is_bank_item,
+    is_bank_ticker,
+)
 from src.financial.program.catalog import build_extended_registry
 from src.financial.program.executor import ProgramExecutor, SeriesGapError, SeriesPeriodError
 from src.financial.program.grounding import check_plan, gate_reason
@@ -73,7 +81,7 @@ from src.nlp.llm import (
     LLMConfigurationError,
     OpenAICompatibleProvider,
 )
-from src.pipeline.query import FinancialQuery
+from src.pipeline.query import FinancialQuery, extract_all_tickers
 from src.retrieval.engine import FinancialFactRetriever
 from src.retrieval.ranking import RetrievalResult
 
@@ -278,6 +286,16 @@ class FinRAGApplication:
         if resolution_res.is_terminal_refusal:
             return self._refusal(raw_query, resolution_res, resolution_dto, t0)
 
+        if any(is_bank_ticker(ticker) for ticker in extract_all_tickers(clean_query)):
+            # Banks are answered only from their own items by the template planner (bank phase 2):
+            # never by the base path's Circular 200 metrics, never by layer 3.
+            program = plan_question(clean_query) if self.program_executor is not None else None
+            if program is None:
+                return self._bank_refusal(raw_query, resolution_dto, t0)
+            return self._answer_with_program(
+                program, raw_query, clean_query, resolution_dto, t0, planner=TEMPLATE_PLANNER_TRACE
+            )
+
         program = None
         needs_program = not resolution_res.is_resolved or names_stated_period(clean_query)
         if needs_program and self.program_executor is not None:
@@ -380,6 +398,85 @@ class FinRAGApplication:
             fiscal_year=resolution_res.fiscal_year,
             years=resolution_res.years,
             statement_scope=resolution_res.statement_scope,
+            resolution=resolution_dto,
+            planner=planner,
+            latency_ms=round((time.time() - t0) * 1000, 2),
+            is_trusted=False,
+        )
+
+    def _bank_refusal(self, raw_query: str, resolution_dto: ResolutionDTO, t0: float) -> FinRAGResponse:
+        """A question about a bank that the bank items cannot answer."""
+        refused = resolution_dto.model_copy(
+            update={
+                "status": ResolutionStatus.UNSUPPORTED.value,
+                "metric": None,
+                "operation": None,
+                "reason": BANK_REFUSAL,
+                "actionable_guidance": BANK_REFUSAL,
+                "assumptions": [],
+            }
+        )
+        return FinRAGResponse(
+            query=raw_query,
+            status=ResponseStatus.ERROR,
+            error_category=ErrorCategory.USER_INPUT_ERROR,
+            error_message=BANK_REFUSAL,
+            ticker=resolution_dto.ticker,
+            fiscal_year=resolution_dto.fiscal_year,
+            years=resolution_dto.years,
+            statement_scope=resolution_dto.statement_scope,
+            resolution=refused,
+            latency_ms=round((time.time() - t0) * 1000, 2),
+            is_trusted=False,
+        )
+
+    def _bank_checks(self, program: Program, res: FinancialResult) -> List[VerificationCheck]:
+        """Identities of each bank input's own report and year column, and its other reports (K22).
+
+        The facts read here never feed the answer.
+        """
+        if self.retriever is None:
+            return []
+        checks: List[VerificationCheck] = []
+        lookups = [step for step in program.steps if step.op == "lookup"]
+        for step, fact in zip(lookups, res.inputs):
+            if not is_bank_item(step.item):
+                continue
+            report_facts = self.retriever.bank_facts(fact.ticker, fact.year, fact.statement_scope)
+            checks.extend(bank_identity_checks(step.step_id, step.item, fact, report_facts))
+            checks.extend(bank_comparative_checks(step.step_id, step.item, fact, report_facts))
+        return checks
+
+    def _bank_identity_rejection(
+        self,
+        raw_query: str,
+        resolution_dto: ResolutionDTO,
+        t0: float,
+        planner: Optional[PlannerTraceDTO],
+        checks: Sequence[VerificationCheck],
+    ) -> FinRAGResponse:
+        """REJECTED with no number: an identity of the bank's own report fails (owner decision 2026-11-22)."""
+        failed = [check for check in checks if check.status == CheckStatus.FAIL]
+        verification = VerificationDTO(
+            status=VerificationStatus.REJECTED.value,
+            overall_pass=False,
+            summary=f"[REJECTED] {resolution_dto.metric}: {len(failed)} bank identity check(s) failed; no value is shown",
+            checks=[
+                VerificationCheckDTO(name=c.check_name, status=c.status, severity=c.severity.value, message=c.message)
+                for c in checks
+            ],
+            errors=[c.message for c in failed],
+        )
+        return FinRAGResponse(
+            query=raw_query,
+            status=ResponseStatus.REJECTED,
+            error_category=ErrorCategory.VERIFICATION_REJECTED,
+            error_message=(
+                "Số liệu của báo cáo không khớp với đẳng thức kế toán của chính báo cáo đó: "
+                + " ".join(c.message for c in failed)
+                + " Có thể một dòng bị đọc sai; hệ thống không đưa ra con số."
+            ),
+            verification=verification,
             resolution=resolution_dto,
             planner=planner,
             latency_ms=round((time.time() - t0) * 1000, 2),
@@ -514,6 +611,18 @@ class FinRAGApplication:
             res = self.program_executor.run(program)
         except IdentityRefusal as e:
             return self._identity_refusal(e, raw_query, resolved_dto, t0, planner)
+        except BankDataError as e:
+            # A bank row that cannot be read as asked (for example a provision reversal); the reason is Vietnamese.
+            return FinRAGResponse(
+                query=raw_query,
+                status=ResponseStatus.ERROR,
+                error_category=ErrorCategory.DATA_NOT_FOUND,
+                error_message=str(e),
+                resolution=resolved_dto,
+                planner=planner,
+                latency_ms=round((time.time() - t0) * 1000, 2),
+                is_trusted=False,
+            )
         except (SeriesGapError, SeriesPeriodError) as e:
             # A year of a multi-year question has no usable fact, or two of its periods are one
             # balance; the reason names them (P4.2).
@@ -553,13 +662,16 @@ class FinRAGApplication:
                 is_trusted=False,
             )
 
+        bank_checks = self._bank_checks(program, res)
+        if any(check.status == CheckStatus.FAIL for check in bank_checks):
+            return self._bank_identity_rejection(raw_query, resolved_dto, t0, planner, bank_checks)
         try:
             ver_res = verify_program(
                 program,
                 res,
                 clean_query,
                 supporting_facts=self._collect_supporting_facts(res),
-                extra_checks=extra_checks,
+                extra_checks=[*(extra_checks or ()), *bank_checks],
                 identity_facts=self._collect_identity_facts(res),
             )
             return self._to_response(res, ver_res, raw_query, resolved_dto, t0, planner=planner)

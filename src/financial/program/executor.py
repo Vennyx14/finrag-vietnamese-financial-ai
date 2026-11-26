@@ -9,6 +9,7 @@ from src.financial.calculator import (
     compute_percentage_change,
     compute_ratio,
 )
+from src.financial.program.bank import bank_lookup_value, is_bank_item, resolve_bank_fact
 from src.financial.program.catalog import EXPENSE_ITEMS, display_name
 from src.financial.program.income_identity import (
     IDENTITY_CODES,
@@ -36,6 +37,8 @@ from src.retrieval.ranking import RetrievalResult
 
 def lookup_value(step: ProgramStep, fact: RetrievalResult) -> float:
     """Return the step's working value. The fact keeps its reported sign."""
+    if is_bank_item(step.item):
+        return bank_lookup_value(step.item, fact)
     return abs(fact.normalized_value) if step.item in EXPENSE_ITEMS else fact.normalized_value
 
 
@@ -173,6 +176,11 @@ class ProgramExecutor:
         return value
 
     def _resolve(self, step: ProgramStep) -> RetrievalResult:
+        if is_bank_item(step.item):
+            # Bank items read credit-institution facts only, never a Circular 200 line (bank phase 2).
+            return resolve_bank_fact(
+                self.engine.retriever, step.ticker, step.year, step.item, step.statement_scope, step.report_year
+            )
         return self.engine.resolve_fact(step.ticker, step.year, step.item, step.statement_scope, step.report_year)
 
     def _resolve_series(self, program: Program, groups: List[List[ProgramStep]]) -> Dict[str, RetrievalResult]:

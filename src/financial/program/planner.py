@@ -26,6 +26,16 @@ from src.financial.program.catalog import (
     is_balance_sheet_item,
     phrase_table,
 )
+from src.financial.program.bank import (
+    BANK_ALIASES,
+    PHRASE_ASSUMPTIONS as BANK_PHRASE_ASSUMPTIONS,
+    SIZE_ASSUMPTIONS as BANK_SIZE_ASSUMPTIONS,
+    UNSCOPED,
+    UNSCOPED_ASSUMPTION,
+    UNSCOPED_TICKERS,
+    bank_phrase_table,
+    is_bank_ticker,
+)
 from src.financial.program.income_identity import NET_FINANCIAL_ITEM
 from src.financial.program.models import Program, ProgramStep
 from src.pipeline.query import (
@@ -64,10 +74,19 @@ SPAN_REGEX = re.compile(
     r"\btừ\s+(?:ngày\s*)?(?:đầu năm\s*|cuối năm\s*|năm\s*)?(?:\d{1,2}[/.-]\d{1,2}[/.-])?(?:19|20)\d{2}\s*"
     r"(?:đến|tới)\s+(?:ngày\s*)?(?:đầu năm\s*|cuối năm\s*|năm\s*)?(?:\d{1,2}[/.-]\d{1,2}[/.-])?(?:19|20)\d{2}"
 )
-SCOPE_WORDS = re.compile(r"công ty mẹ|hợp nhất|riêng|bctc")
+SCOPE_WORDS = re.compile(r"công ty mẹ|(?:khối )?ngân hàng mẹ|hợp nhất|riêng|bctc")
 RATIO_WORDS = re.compile(r"\b(tỷ lệ|tỷ số|tỷ trọng|hệ số)\b")
 CONNECTOR_WORDS = re.compile(r"\b(trên|so với)\b")
-DIFF_UP_WORDS = re.compile(r"\b(chênh lệch|hiệu số|hiệu|trừ đi|biến động|thay đổi|cao hơn|nhiều hơn|lớn hơn)\b")
+# "độ chênh lệch" is "chênh lệch" (owner approval 2026-11-22).
+DIFF_UP_WORDS = re.compile(
+    r"\b(độ chênh lệch|chênh lệch|hiệu số|hiệu|trừ đi|biến động|thay đổi|cao hơn|nhiều hơn|lớn hơn)\b"
+)
+# "A tăng bao nhiêu % so với B" is a growth and "A tăng bao nhiêu đồng so với B" a difference,
+# for one company (owner approval 2026-11-22). Without "so với" the word "tăng" stays
+# unexplained, so "Tăng lợi nhuận ... trong năm 2022" is refused.
+INCREASE_WORDS = re.compile(r"\btăng\b(?! trưởng)(?=.*\bso với\b)")
+PERCENT_WORDS = re.compile(r"%|\bphần trăm\b")
+MONEY_WORDS = re.compile(r"\b(?:đồng|vnd|vnđ)\b")
 # "A trừ đi B" and "hiệu (giữa) A và B" are A − B in the order the question names them (P4.5).
 # "hiệu số" keeps the order of the other difference words (the later year first).
 ORDERED_DIFF_WORDS = re.compile(r"\b(?:hiệu(?!\s+số\b)|trừ đi)\b")
@@ -116,7 +135,7 @@ FILLER_PHRASES = re.compile(
     r"ctcp|công ty cổ phần|công ty cp|tổng công ty|công ty|tập đoàn"
 )
 # "ngân hàng" is never filler: "vay từ ngân hàng" narrows a line to bank loans (K47), and
-# bank names are blanked as company names; banks have no facts anyway (K17).
+# bank names are blanked as company names; "ngân hàng mẹ" is a scope word (SCOPE_WORDS).
 FILLER_WORDS = {
     "của", "là", "có", "năm", "vào", "tại", "đến", "ngày", "trong", "kỳ", "cuối", "và", "với", "giữa",
     "xét", "nhóm", "đạt", "ghi", "nhận", "mức", "chỉ", "tiêu", "từ", "lên", "mấy", "số", "thì", "bằng", "mốc", "các", "hãy", "tính", "cho", "biết",
@@ -125,17 +144,36 @@ FILLER_WORDS = {
     "khoản", "ở", "xin", "ra", "tndn",
 }
 OPERATION_WORD_LISTS = (
-    RATIO_WORDS, CONNECTOR_WORDS, DIFF_UP_WORDS, DIFF_DOWN_WORDS, GROWTH_WORDS, AVG_WORDS,
+    INCREASE_WORDS, RATIO_WORDS, CONNECTOR_WORDS, DIFF_UP_WORDS, DIFF_DOWN_WORDS, GROWTH_WORDS, AVG_WORDS,
     SUM_WORDS, MAX_WORDS, MIN_WORDS, WHICH_WORDS,
 )
 _PHRASES = phrase_table()
+# Banks are read with their own items only (bank phase 2); Circular 200 lines never apply to them.
+_BANK_PHRASES = bank_phrase_table()
 _REGISTRY = build_extended_registry()
+
+
+def _total_before_item(phrases: Sequence[Tuple[str, str]]) -> "re.Pattern[str]":
+    return re.compile(
+        r"\btổng(?:\s+cộng|\s+số)?\s+(?=(?:" + "|".join(re.escape(phrase) for phrase, _ in phrases) + r"))"
+    )
+
+
+def _share_in(phrases: Sequence[Tuple[str, str]]) -> "re.Pattern[str]":
+    """"tỷ trọng A trong (tổng) B": the share of A in B, read as A ÷ B (owner approval 2026-11-22)."""
+    names = "|".join(re.escape(phrase) for phrase, _ in phrases)
+    return re.compile(
+        rf"\btỷ trọng\s+(?:của\s+)?(?:{names})\s+trong\s+(?:tổng\s+(?:cộng\s+|số\s+)?)?(?:{names})"
+    )
+
+
 # "tổng" right before a catalog item is usually part of its name ("tổng nợ ngắn hạn" is
 # current liabilities). It may still ask for a sum over several points, so it is a cue for a
 # sum, but it never adds year-end balances of several years (K48; layer 3 uses the same rule).
-TOTAL_BEFORE_ITEM = re.compile(
-    r"\btổng(?:\s+cộng|\s+số)?\s+(?=(?:" + "|".join(re.escape(phrase) for phrase, _ in _PHRASES) + r"))"
-)
+TOTAL_BEFORE_ITEM = _total_before_item(_PHRASES)
+_BANK_TOTAL_BEFORE_ITEM = _total_before_item(_BANK_PHRASES)
+_SHARE_IN = _share_in(_PHRASES)
+_BANK_SHARE_IN = _share_in(_BANK_PHRASES)
 
 
 class Period(NamedTuple):
@@ -158,6 +196,10 @@ class Intent(NamedTuple):
     period_range: bool = False
     mention_order: Tuple[str, ...] = ()
     span: Tuple[int, ...] = ()  # (first, last) when a span "giai đoạn A–B" was read as every year
+    share_in: bool = False  # "tỷ trọng A trong (tổng) B"
+    asks_percent: bool = False
+    asks_money: bool = False
+    bank: bool = False  # every company is a credit institution: bank items only (bank phase 2)
 
 
 def _blank_companies(text: str, companies: List[str]) -> str:
@@ -217,23 +259,31 @@ def _read_periods(text: str) -> Tuple[List[Period], str]:
 
 
 _ALIASES = [(re.compile(pattern), name, assumption) for pattern, name, assumption in ITEM_ALIASES]
+_BANK_ALIASES = [(re.compile(pattern), name, assumption) for pattern, name, assumption in BANK_ALIASES]
 _BARE_PER_SHARE = re.compile(BARE_PER_SHARE_ALIAS[0])
 _PER_SHARE_UNIT = re.compile(PER_SHARE_UNIT)
 
 
-def _read_items_detail(text: str) -> Tuple[List[str], str, List[str]]:
-    """Read catalog items; also return the assumptions of any alias wording that was used."""
+def _read_items_detail(text: str, bank: bool = False) -> Tuple[List[str], str, List[str]]:
+    """Read catalog items; also return the assumptions of any alias wording that was used.
+
+    With ``bank`` the bank items are read instead of the Circular 200 catalog.
+    """
     found: List[Tuple[int, str]] = []
     assumptions: List[str] = []
-    for pattern, name, assumption in _ALIASES:
+    for pattern, name, assumption in (_BANK_ALIASES if bank else _ALIASES):
         for match in pattern.finditer(text):
             found.append((match.start(), name))
             assumptions.append(assumption)
         text = pattern.sub(" ", text)
-    for phrase, name in _PHRASES:
+    for phrase, name in (_BANK_PHRASES if bank else _PHRASES):
         while phrase in text:
             found.append((text.index(phrase), name))
             text = text.replace(phrase, " ", 1)
+            if bank and phrase in BANK_PHRASE_ASSUMPTIONS:
+                assumptions.append(BANK_PHRASE_ASSUMPTIONS[phrase])
+    if bank:
+        return [name for _, name in sorted(found)], text, list(dict.fromkeys(assumptions))
     if _PER_SHARE_UNIT.search(text) and all(name == "basic_eps" for _, name in found):
         _, name, assumption = BARE_PER_SHARE_ALIAS
         for match in _BARE_PER_SHARE.finditer(text):
@@ -251,12 +301,18 @@ def _read_items(text: str) -> Tuple[List[str], str]:
     return items, text
 
 
-def without_item_names(text: str) -> str:
+def without_item_names(text: str, bank: bool = False) -> str:
     """Normalized text with every catalog item name and alias wording removed.
 
     A word inside a name, such as "tổng" in "tổng tài sản", does not ask for an operation.
+    With ``bank`` the bank item names are removed instead.
     """
-    return _read_items_detail(text)[1]
+    return _read_items_detail(text, bank)[1]
+
+
+def total_before_item(bank: bool = False) -> "re.Pattern[str]":
+    """TOTAL_BEFORE_ITEM for the Circular 200 catalog, or for the bank items."""
+    return _BANK_TOTAL_BEFORE_ITEM if bank else TOTAL_BEFORE_ITEM
 
 
 def _asks_comparison(text: str) -> bool:
@@ -275,7 +331,17 @@ def parse_intent(question: str) -> Optional[Intent]:
     companies = extract_all_tickers(question)
     if not companies:
         return None
+    bank = any(is_bank_ticker(company) for company in companies)
+    if bank and not all(is_bank_ticker(company) for company in companies):
+        return None  # a bank and a company of another form have no common items
     scope = extract_statement_scope(question, default="consolidated") or "consolidated"
+    scope_assumptions: List[str] = []
+    if bank and extract_statement_scope(question) is None and any(c in UNSCOPED_TICKERS for c in companies):
+        # EVF prints no scope; with other companies there is no single scope to read.
+        if len(companies) != 1:
+            return None
+        scope = UNSCOPED
+        scope_assumptions.append(UNSCOPED_ASSUMPTION.format(ticker=companies[0]))
     text = normalize_spelling(_blank_companies(question, companies))
     text = re.sub(r"\s+", " ", text)
     period_range = not STUB_PERIOD_REGEX.search(text) and bool(RANGE_REGEX.search(text) or SPAN_REGEX.search(text))
@@ -284,11 +350,15 @@ def parse_intent(question: str) -> Optional[Intent]:
     periods, text = _read_periods(text)
     if not periods:
         return None
+    share_in = bool((_BANK_SHARE_IN if bank else _SHARE_IN).search(text))
     # A sum word that is not part of a line name ("lũy kế", "tổng giá trị ...").
-    separate_sum = bool(SUM_WORDS.search(_read_items_detail(TOTAL_BEFORE_ITEM.sub(" ", text))[1]))
+    separate_sum = bool(SUM_WORDS.search(_read_items_detail(total_before_item(bank).sub(" ", text), bank)[1]))
     separate_sum = separate_sum or bool(ADD_UP_WORDS.search(text))
-    items, text, assumptions = _read_items_detail(text)
+    items, text, assumptions = _read_items_detail(text, bank)
+    assumptions = scope_assumptions + assumptions
     asks_amount = bool(AMOUNT_WORDS.search(text))  # read before units drop "bao nhiêu tỷ đồng"
+    asks_percent = bool(PERCENT_WORDS.search(text))
+    asks_money = bool(MONEY_WORDS.search(text))
     text = UNIT_REGEX.sub(" ", text)
     text = SCOPE_WORDS.sub(" ", text)
     operation_text = text
@@ -305,6 +375,7 @@ def parse_intent(question: str) -> Optional[Intent]:
     return Intent(
         companies, unique_periods, items, scope, operation_text, residual, tuple(assumptions), separate_sum,
         asks_amount, numbers, period_range, tuple(order_by_mention(question, companies)), span,
+        share_in, asks_percent, asks_money, bank,
     )
 
 
@@ -347,6 +418,8 @@ class _Builder:
             return self.add("diff", operands=parts)
         if item in EXPENSE_ITEMS and EXPENSE_ASSUMPTION not in self.assumptions:
             self.assumptions.append(EXPENSE_ASSUMPTION)
+        if item in BANK_SIZE_ASSUMPTIONS and BANK_SIZE_ASSUMPTIONS[item] not in self.assumptions:
+            self.assumptions.append(BANK_SIZE_ASSUMPTIONS[item])
         report_year = period.year if period.is_stated_period else None
         return self.add("lookup", item=item, ticker=company, year=year, report_year=report_year)
 
@@ -442,7 +515,9 @@ def _plan(intent: Intent) -> Optional[Program]:
         items = items[:1]
 
     if len(items) == 2 and len(companies) == 1 and len(periods) == 1:
-        if not (RATIO_WORDS.search(text) and CONNECTOR_WORDS.search(text)):
+        if not (RATIO_WORDS.search(text) and (CONNECTOR_WORDS.search(text) or intent.share_in)):
+            return None
+        if INCREASE_WORDS.search(text):
             return None
         if any(item in DERIVED_ITEMS for item in items):
             return None
@@ -458,6 +533,11 @@ def _plan(intent: Intent) -> Optional[Program]:
     unit = _item_unit(item)
     is_diff = bool(DIFF_UP_WORDS.search(text) or DIFF_DOWN_WORDS.search(text))
     is_growth = bool(GROWTH_WORDS.search(text))
+    if INCREASE_WORDS.search(text):
+        # "tăng ... so với": one company at two periods; the unit asked says growth or amount.
+        if is_diff or is_growth or len(companies) != 1 or intent.asks_percent == intent.asks_money:
+            return None
+        is_growth, is_diff = intent.asks_percent, intent.asks_money
     is_avg = bool(AVG_WORDS.search(text))
     is_which = bool(WHICH_WORDS.search(text))
     range_note = None

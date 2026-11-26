@@ -7,6 +7,7 @@ because tables of other statements reuse the same codes.
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from src.financial.metrics import MetricDefinition, MetricRegistry, _DEFAULT_METRICS
+from src.financial.program.bank import bank_display_name, is_bank_balance_sheet_item, is_bank_item
 
 BALANCE_SHEET = "balance_sheet"
 INCOME_STATEMENT = "income_statement"
@@ -126,8 +127,9 @@ BARE_PER_SHARE_ALIAS = (r"\b(?:lợi nhuận|lãi)\b", "basic_eps", EPS_ALIAS_AS
 # Companies with facts whose statements follow the securities-firm or insurer templates
 # rather than Circular 200, so the line codes above do not mean the same lines (SSI line
 # 21 is "Lỗ từ các tài sản tài chính FVTPL"). AGENTS.md section 1 puts these schemas out
-# of scope. Banks have no facts at all (K17). The program layers (template planner and
-# layer 3) do not plan for these companies (K46); the base path's eight metrics still can.
+# of scope. Banks read their own items (bank phase 2, src.financial.program.bank). The
+# program layers (template planner and layer 3) do not plan for these companies (K46); the
+# base path's eight metrics still can.
 OTHER_TEMPLATE_TICKERS = frozenset({"SSI", "MBS", "FTS", "BVH"})
 
 # Ratios computed from two lines at the end of one period.
@@ -282,12 +284,14 @@ def phrase_table() -> List[Tuple[str, str]]:
 
 
 def is_balance_sheet_item(name: str) -> bool:
-    if name in ("total_assets", "equity") or name in COMPOSITE_ITEMS:
+    if name in ("total_assets", "equity") or name in COMPOSITE_ITEMS or is_bank_balance_sheet_item(name):
         return True
     return any(item.name == name and item.statement == BALANCE_SHEET for item in LINE_ITEMS)
 
 
 def display_name(name: str, registry: Optional[MetricRegistry] = None) -> str:
+    if is_bank_item(name):
+        return bank_display_name(name)
     if name in DERIVED_ITEMS:
         return DERIVED_ITEMS[name][0]
     if name in COMPOSITE_ITEMS:

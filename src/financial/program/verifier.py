@@ -6,6 +6,7 @@ import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from src.financial.metrics import _DEFAULT_METRICS
+from src.financial.program.bank import BANK_LINES_BY_NAME, fact_matches_item, is_bank_item
 from src.financial.program.catalog import LINE_ITEMS, is_balance_sheet_item
 from src.financial.program.executor import lookup_value
 from src.financial.program.income_identity import (
@@ -22,7 +23,7 @@ from src.financial.program.models import (
     series_operands,
     series_problem,
 )
-from src.financial.program.planner import PERIOD_REGEX, TOTAL_BEFORE_ITEM, normalize_spelling, without_item_names
+from src.financial.program.planner import PERIOD_REGEX, normalize_spelling, total_before_item, without_item_names
 from src.financial.result import FinancialResult
 from src.financial.verification import (
     CheckSeverity,
@@ -209,15 +210,20 @@ _SERIES_PROBLEMS = {
 }
 
 
+def _reads_bank_items(groups: List[List[ProgramStep]]) -> bool:
+    return any(is_bank_item(lookup.item) for group in groups for lookup in group)
+
+
 def _series_sum_cue(text: str, groups: List[List[ProgramStep]]) -> bool:
     """Whether the question asks for a sum with a word outside the catalog item names.
 
     For year-end balances the word must also stand apart from the name: "tổng vốn chủ sở hữu"
     names the item and does not ask to add the balances of several years (K48).
     """
+    bank = _reads_bank_items(groups)
     if any(is_balance_sheet_item(lookup.item) for group in groups for lookup in group):
-        text = TOTAL_BEFORE_ITEM.sub(" ", text)
-    return bool(_SERIES_SUM.search(without_item_names(text)))
+        text = total_before_item(bank).sub(" ", text)
+    return bool(_SERIES_SUM.search(without_item_names(text, bank)))
 
 
 def _check_series(
@@ -255,7 +261,7 @@ def _check_series(
             checks, errors,
         )
 
-    outside_items = without_item_names(text)
+    outside_items = without_item_names(text, _reads_bank_items(groups))
     kinds = [kind for kind, words in _SERIES_KINDS if words.search(outside_items)]
     if not kinds and _series_sum_cue(text, groups):
         kinds = ["sum"]
@@ -336,6 +342,17 @@ def expected_line(item: Optional[str]) -> Optional[Tuple[Tuple[str, ...], Tuple[
 
 def _check_fact_item(step: ProgramStep, fact: RetrievalResult, checks: List[VerificationCheck], errors: List[str]) -> None:
     name = f"program_fact_item_{step.step_id}"
+    if is_bank_item(step.item):
+        # A bank item is a keyed credit-institution row of its statement (bank phase 2). Like the
+        # line-code check, this guards the resolver's code, not the reading of the question.
+        line = BANK_LINES_BY_NAME[step.item]
+        _check(
+            name, fact_matches_item(line, fact),
+            f"Fact {fact.fact_id} is a {fact.schema_family} {fact.statement_type} row keyed {fact.bank_item} "
+            f"'{fact.original_label}'; {step.item} is the {line.statement} row keyed {line.bank_item}.",
+            checks, errors,
+        )
+        return
     expected = expected_line(step.item)
     if expected is None or not expected[0]:
         checks.append(
@@ -751,6 +768,9 @@ def verify_program(
         if check.status == CheckStatus.FAIL:
             errors.append(check.message)
         elif check.status == CheckStatus.WARNING:
+            warnings.append(check.message)
+        elif check.status == CheckStatus.NOT_RUN and check.severity == CheckSeverity.WARNING:
+            # A check that could not run and must say so (bank identities): a warning, never a pass.
             warnings.append(check.message)
 
     # Notes the executor's calculator raised, for example a negative base period.

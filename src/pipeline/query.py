@@ -28,8 +28,9 @@ VN_STOPWORDS: Set[str] = {
 # Any case; a token not written in capitals must be a corpus ticker (K24).
 _TICKER_REGEX = re.compile(r"\b([A-Za-z]{2}[0-9]|[A-Za-z]{3}[A-Za-z0-9]{0,3})\b")
 _YEAR_REGEX = re.compile(r"\b(20[0-9]{2}|19[0-9]{2})\b")
+# "ngân hàng mẹ" is a bank's separate statement, as "công ty mẹ" is (owner decision 2026-11-19).
 _SCOPE_REGEX = re.compile(
-    r"\b(hợp nhất|consolidated|riêng|separate|công ty mẹ)\b", re.IGNORECASE
+    r"\b(hợp nhất|consolidated|riêng|separate|công ty mẹ|ngân hàng mẹ)\b", re.IGNORECASE
 )
 
 
@@ -53,14 +54,30 @@ def compile_company_names(names: Dict[str, str]) -> List[Tuple["re.Pattern[str]"
     return patterns
 
 
+# Short names of banks that the corpus company table does not list (owner approval
+# 2026-11-22, bank phase 2). They are matched after the full names, so "Ngân hàng TMCP Bắc Á"
+# is read by its full name first. Brand names match in any case; "Bắc Á" only as written.
+COMPANY_ALIASES: Tuple[Tuple[str, str], ...] = (
+    (r"(?i:ngân\s+hàng\s+)Quốc\s+Dân\b", "NVB"),
+    (r"\b(?i:saigonbank)\b", "SGB"),
+    (r"\b(?i:mbbank)\b", "MBB"),
+    (r"\b(?i:eximbank)\b", "EIB"),
+    (r"\bBắc\s+Á\b", "BAB"),
+)
+
+
 @lru_cache(maxsize=1)
 def _company_name_patterns() -> List[Tuple["re.Pattern[str]", str]]:
-    """Load the corpus company table. It is optional: fresh clones do not have it."""
+    """Load the corpus company table, then the bank short names.
+
+    The table is optional (fresh clones do not have it); the short names are always read.
+    """
+    aliases = [(re.compile(pattern), ticker) for pattern, ticker in COMPANY_ALIASES]
     if not COMPANY_NAMES_PATH.exists():
-        return []
+        return aliases
     with COMPANY_NAMES_PATH.open(encoding="utf-8", newline="") as f:
         rows = list(csv.reader(f))[1:]
-    return compile_company_names({row[1]: row[0] for row in rows if len(row) >= 2 and row[1]})
+    return compile_company_names({row[1]: row[0] for row in rows if len(row) >= 2 and row[1]}) + aliases
 
 
 @lru_cache(maxsize=1)
@@ -162,7 +179,7 @@ def extract_statement_scope(text: str, default: Optional[str] = None) -> Optiona
         scope_str = scope_match.group(1).lower()
         if scope_str in {"hợp nhất", "consolidated"}:
             return "consolidated"
-        elif scope_str in {"riêng", "separate", "công ty mẹ"}:
+        elif scope_str in {"riêng", "separate", "công ty mẹ", "ngân hàng mẹ"}:
             return "separate"
     return default
 

@@ -49,6 +49,17 @@ class RetrievalResult(BaseModel):
     unit_status: str = Field(
         default="unknown", description="Unit status ('declared' or 'unknown')"
     )
+    # Credit-institution facts (banks) only; see src.ingestion.credit_institution.
+    schema_family: Optional[str] = Field(
+        default=None, description="'circular_200' or 'credit_institution'; None for older frames"
+    )
+    bank_item: Optional[str] = Field(default=None, description="Bank item key of a credit-institution row")
+    signed_value: Optional[float] = Field(
+        default=None, description="Sign the bank row contributes to its total; None when not known"
+    )
+    sign_convention: Optional[str] = Field(
+        default=None, description="How the bank income statement prints expenses"
+    )
 
     @property
     def fiscal_year(self) -> int:
@@ -148,5 +159,9 @@ def fact_dict_to_result(fact: Dict[str, Any], score: float) -> RetrievalResult:
         unit_scale=float(unit_scale),
         unit_status=str(unit_status),
         quality_flag=_normalize_optional(fact.get("quality_flag")),
+        schema_family=_normalize_optional(fact.get("schema_family")),
+        bank_item=_normalize_optional(fact.get("bank_item")),
+        signed_value=_normalize_optional(fact.get("signed_value")),
+        sign_convention=_normalize_optional(fact.get("sign_convention")),
     )
 

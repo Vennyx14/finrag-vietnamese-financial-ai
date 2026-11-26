@@ -5,11 +5,11 @@ financial fact evidence from the processed ViFinQA corpus.
 """
 
 from pathlib import Path
-from typing import FrozenSet, List, Optional
+from typing import Dict, FrozenSet, List, Optional
 
 import pandas as pd
 
-from src.financial.schema import SCHEMA_FAMILY_CIRCULAR_200
+from src.financial.schema import SCHEMA_FAMILY_CIRCULAR_200, SCHEMA_FAMILY_CREDIT_INSTITUTION
 from src.pipeline.query import FinancialQuery, parse_query
 from src.retrieval.bm25 import BM25FactRetriever
 from src.retrieval.metadata import filter_facts
@@ -17,12 +17,13 @@ from src.retrieval.ranking import RetrievalResult
 
 
 def answerable_facts(facts_df: Optional[pd.DataFrame]) -> Optional[pd.DataFrame]:
-    """Keep the facts the answer paths may use: Circular 200 statements only.
+    """Keep the facts the Circular 200 answer paths may use: Circular 200 statements only.
 
     Credit-institution facts (banks, schema_family 'credit_institution') have no
-    Circular 200 line codes and no catalog, resolution or identity checks yet, so
-    no existing path may select them. A frame without the column predates the
-    field and is all Circular 200.
+    Circular 200 line codes, so no line-code path may select them; they are held
+    apart (``credit_institution_facts``) and read only through ``bank_facts`` by the
+    bank items of the program layer (bank phase 2). A frame without the column
+    predates the field and is all Circular 200.
     """
     if facts_df is None or "schema_family" not in facts_df.columns:
         return facts_df
@@ -31,6 +32,14 @@ def answerable_facts(facts_df: Optional[pd.DataFrame]) -> Optional[pd.DataFrame]
     if keep.all():
         return facts_df
     return facts_df.loc[keep].reset_index(drop=True)
+
+
+def credit_institution_facts(facts_df: Optional[pd.DataFrame]) -> Optional[pd.DataFrame]:
+    """The credit-institution (bank) facts of a frame, or None when it has none."""
+    if facts_df is None or "schema_family" not in facts_df.columns:
+        return None
+    bank = facts_df.loc[facts_df["schema_family"] == SCHEMA_FAMILY_CREDIT_INSTITUTION]
+    return bank.reset_index(drop=True) if not bank.empty else None
 
 
 class FinancialFactRetriever:
@@ -42,15 +51,44 @@ class FinancialFactRetriever:
         3. Run BM25 search with query search_text
         4. Return top-k ranked evidence with provenance
 
-    Only Circular 200 facts are held (``answerable_facts``).
+    ``retrieve`` reads Circular 200 facts only (``answerable_facts``). Credit-institution
+    facts are kept in a separate frame that only ``bank_facts`` reads.
     """
 
     def __init__(self, facts_df: Optional[pd.DataFrame] = None):
         self._facts_df: Optional[pd.DataFrame] = answerable_facts(facts_df)
+        self._set_bank_facts(credit_institution_facts(facts_df))
 
     def load_facts(self, parquet_path: Path) -> None:
         """Load financial facts from a Parquet file."""
-        self._facts_df = answerable_facts(pd.read_parquet(parquet_path))
+        frame = pd.read_parquet(parquet_path)
+        self._facts_df = answerable_facts(frame)
+        self._set_bank_facts(credit_institution_facts(frame))
+
+    def _set_bank_facts(self, bank_df: Optional[pd.DataFrame]) -> None:
+        self._bank_by_ticker: Dict[str, pd.DataFrame] = (
+            {} if bank_df is None
+            else {str(ticker).upper(): group for ticker, group in bank_df.groupby("ticker", sort=False)}
+        )
+
+    @property
+    def bank_tickers(self) -> FrozenSet[str]:
+        """Tickers that have at least one credit-institution fact."""
+        return frozenset(self._bank_by_ticker)
+
+    def bank_facts(
+        self, ticker: str, year: Optional[int] = None, statement_scope: Optional[str] = None
+    ) -> List[RetrievalResult]:
+        """Every credit-institution fact of one company, optionally of one fiscal year and scope.
+
+        Flagged facts are included (callers decide); they never answer.
+        """
+        group = self._bank_by_ticker.get((ticker or "").upper())
+        if group is None:
+            return []
+        rows = filter_facts(group, year=year, statement_scope=statement_scope)
+        from src.retrieval.ranking import fact_dict_to_result
+        return [fact_dict_to_result(row, score=1.0) for row in rows.to_dict("records")]
 
     @property
     def total_facts(self) -> int:
