@@ -22,6 +22,18 @@ Rules:
 
 No person verifies these labels. Results must say so.
 
+## P5 records
+
+Filled in by the coordinator, each in a Markdown-only commit. `scripts/evaluate_holdout.py` reads the rows "Code freeze commit", "Facts parquet SHA-256" and "Labels file SHA-256", and refuses to run until each holds exactly one value in backticks (the full 40-character commit, a 64-character SHA-256) in place of "not recorded yet"; `scripts/compute_holdout_answers.py --write` refuses once the labels hash is recorded. Label format and procedure: `docs/holdout_v1_labels.md`.
+
+| Record | Value |
+|---|---|
+| Code freeze tag | `p5-freeze`, created on `main` after the P5 tools are merged (plan step P5.3) |
+| Code freeze commit | not recorded yet |
+| Facts parquet SHA-256 | not recorded yet |
+| Labels file | `data/processed/holdout/holdout_v1_labels.jsonl`: 244 labels, the sealed IDs without 3 and 5 |
+| Labels file SHA-256 | not recorded yet |
+
 ## Exposure log
 
 | Date | IDs | What happened | Decision |
