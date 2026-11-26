@@ -507,8 +507,10 @@ def _plan(intent: Intent) -> Optional[Program]:
         return None
     if AVG_WORDS.search(text) and (
         GROWTH_WORDS.search(text) or DIFF_UP_WORDS.search(text) or DIFF_DOWN_WORDS.search(text)
+        or INCREASE_WORDS.search(text)
     ):
-        # An average growth or difference is not computed, over a range or not (review finding 4).
+        # An average growth or difference is not computed, over a range or not (review finding 4);
+        # "tăng trung bình ... so với" is one too (bank phase 2 review).
         return None
     if ordered and len(items) == 2 and items[0] == items[1]:
         # "X của A năm 2018 trừ đi X của B năm 2018" names the one item twice.

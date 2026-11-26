@@ -290,6 +290,58 @@ def _key_fact(facts: Sequence[RetrievalResult], key: str) -> Optional[RetrievalR
     return found[0] if len(found) == 1 else None
 
 
+# Names of the reference rows, for the messages shown to the user.
+_KEY_NAMES = {
+    "total_assets": "Tổng tài sản",
+    "total_liabilities_and_equity": "Tổng nợ phải trả và vốn chủ sở hữu",
+    "total_liabilities": "Tổng nợ phải trả",
+    "total_equity": "Tổng vốn chủ sở hữu",
+    "customer_loans_net": "Cho vay khách hàng (thuần)",
+    "customer_loans_gross": "Dư nợ cho vay khách hàng",
+    "customer_loan_loss_provision": "Dự phòng rủi ro cho vay khách hàng",
+    "profit_after_tax": "Lợi nhuận sau thuế",
+    "profit_before_tax": "Tổng lợi nhuận trước thuế",
+    "income_tax_expense": "Chi phí thuế TNDN",
+    "profit_before_provision": "Lợi nhuận thuần từ hoạt động kinh doanh trước chi phí dự phòng",
+}
+
+
+def _absent(facts: Sequence[RetrievalResult], key: str) -> bool:
+    return not any(fact.bank_item == key and _usable(fact) for fact in facts)
+
+
+def _reference_problem(
+    name: str, facts: Sequence[RetrievalResult], keys: Sequence[str], where: str
+) -> Optional[VerificationCheck]:
+    """A check result when a row the identity reads cannot be trusted, else None.
+
+    Two different values for one row refuse (FAIL, so no number is shown), as the resolver
+    refuses two values for the answered row. A row with an unknown unit scale cannot be
+    compared on an assumed scale: NOT_RUN with a warning, never a pass. An absent row is left
+    to the identity (it may have a fallback).
+    """
+    for key in keys:
+        found = [fact for fact in facts if fact.bank_item == key and _usable(fact)]
+        if not found:
+            continue
+        unit = max(fact.unit_scale for fact in found)
+        if any(not _same_value(fact.normalized_value, found[0].normalized_value, unit) for fact in found):
+            values = ", ".join(sorted({_amount(fact.normalized_value) for fact in found}))
+            return _result(
+                name, False,
+                f"Dòng {_KEY_NAMES.get(key, key)} có nhiều giá trị khác nhau ({values}) trong cùng báo cáo và cột "
+                f"năm ({where}), nên không đối chiếu được đẳng thức.",
+            )
+    for key in keys:
+        if any(fact.bank_item == key and _usable(fact) and fact.unit_status == "unknown" for fact in facts):
+            return _not_run(
+                name,
+                f"Chưa đối chiếu được đẳng thức vì không xác định được đơn vị của dòng {_KEY_NAMES.get(key, key)} "
+                f"({where}).",
+            )
+    return None
+
+
 def _amount(value: float) -> str:
     return f"{value:,.0f}"
 
@@ -310,6 +362,12 @@ def _balance_identity(step_id: str, fact: RetrievalResult, column: Sequence[Retr
     """Total assets = total liabilities and equity; without that row, total liabilities + equity."""
     name = f"bank_identity_total_assets_{step_id}"
     where = f"báo cáo {fact.document_id}, cột năm {fact.year}"
+    keys = ["total_assets", "total_liabilities_and_equity"]
+    if _absent(column, "total_liabilities_and_equity"):
+        keys += ["total_liabilities", "total_equity"]
+    problem = _reference_problem(name, column, keys, where)
+    if problem is not None:
+        return problem
     total, unit_a = _key_value(column, "total_assets")
     resources, unit_b = _key_value(column, "total_liabilities_and_equity")
     if total is not None and resources is not None:
@@ -338,6 +396,9 @@ def _liabilities_identity(step_id: str, fact: RetrievalResult, column: Sequence[
     """For a total-liabilities answer: total liabilities + equity = total assets (the row itself is checked)."""
     name = f"bank_identity_liabilities_{step_id}"
     where = f"báo cáo {fact.document_id}, cột năm {fact.year}"
+    problem = _reference_problem(name, column, ["total_assets", "total_liabilities", "total_equity"], where)
+    if problem is not None:
+        return problem
     total, unit_a = _key_value(column, "total_assets")
     liabilities, unit_c = _key_value(column, "total_liabilities")
     equity, unit_d = _key_value(column, "total_equity")
@@ -362,6 +423,11 @@ def _loans_identity(step_id: str, fact: RetrievalResult, column: Sequence[Retrie
     """
     name = f"bank_identity_loans_{step_id}"
     where = f"báo cáo {fact.document_id}, cột năm {fact.year}"
+    problem = _reference_problem(
+        name, column, ["customer_loans_net", "customer_loans_gross", "customer_loan_loss_provision"], where
+    )
+    if problem is not None:
+        return problem
     net, unit_a = _key_value(column, "customer_loans_net")
     gross, unit_b = _key_value(column, "customer_loans_gross")
     provision, unit_c = _key_value(column, "customer_loan_loss_provision")
@@ -383,6 +449,9 @@ def _profit_identity(step_id: str, fact: RetrievalResult, column: Sequence[Retri
     """Profit after tax = profit before tax + tax (tax with the sign it contributes)."""
     name = f"bank_identity_profit_after_tax_{step_id}"
     where = f"báo cáo {fact.document_id}, cột năm {fact.year}"
+    problem = _reference_problem(name, column, ["profit_after_tax", "profit_before_tax", "income_tax_expense"], where)
+    if problem is not None:
+        return problem
     after, unit_a = _key_value(column, "profit_after_tax")
     before, unit_b = _key_value(column, "profit_before_tax")
     tax_fact = _key_fact(column, "income_tax_expense")
@@ -429,9 +498,13 @@ def _provision_identity(step_id: str, fact: RetrievalResult, column: Sequence[Re
     not_run = _not_run(
         name,
         f"Chưa đối chiếu được Tổng lợi nhuận trước thuế với lợi nhuận trước chi phí dự phòng và các dòng dự phòng "
-        f"({where}), vì thiếu dòng, các dòng không cùng bảng, hoặc không rõ báo cáo ghi chi phí bằng số âm hay số dương.",
+        f"({where}), vì thiếu dòng, các dòng không cùng bảng, không rõ đơn vị, hoặc không rõ báo cáo ghi chi phí bằng "
+        "số âm hay số dương.",
     )
     table = [other for other in column if other.table_id == fact.table_id and other.period_label == fact.period_label]
+    problem = _reference_problem(name, table, ["profit_before_provision", "profit_before_tax"], where)
+    if problem is not None:
+        return problem
     before_provision = _key_fact(table, "profit_before_provision")
     before_tax = _key_fact(table, "profit_before_tax")
     if before_provision is None or before_tax is None:
@@ -440,7 +513,9 @@ def _provision_identity(step_id: str, fact: RetrievalResult, column: Sequence[Re
     if first is None or last is None or own is None or not first < own < last:
         return not_run
     between = [other for other in table if (_row(other) or -1) > first and (_row(other) or -1) < last]
-    if any(not _usable(other) for other in between) or len({_row(other) for other in between}) != len(between):
+    if any(not _usable(other) or other.unit_status == "unknown" for other in between) or len(
+        {_row(other) for other in between}
+    ) != len(between):
         return not_run
     signed = [_printed_signed(other) for other in between]
     if any(value is None for value in signed):

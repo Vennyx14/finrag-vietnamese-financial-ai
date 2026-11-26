@@ -565,3 +565,51 @@ def test_eib_2021_separate_shifted_tax_rows_are_caught(real):
     assert response.evidence[0].report_year == 2022
     assert response.calculation.value == 1_021_083 * M
     assert check(response, "bank_comparative").status == "WARNING"
+
+
+# ---------------------------------------------------------------------------
+# Codex review round 1 (2026-11-26).
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Tổng tài sản của VIB năm 2024 tăng trung bình bao nhiêu % so với năm 2021?",
+        "Tổng tài sản của ZQX năm 2024 tăng trung bình bao nhiêu % so với năm 2021?",
+        "Tổng tài sản của VIB năm 2024 tăng bình quân bao nhiêu triệu đồng so với năm 2021?",
+    ],
+)
+def test_average_increase_compared_with_is_refused(question):
+    # P4.5 policy: no average growth or difference; "tăng ... so với" must not bypass it.
+    assert plan_question(question) is None
+
+
+def test_average_increase_of_a_bank_is_not_answered(tmp_path):
+    report = Report("VIB", 2024).balance(2024).balance(2021).income(2024)
+    response = app_over(tmp_path, report).ask("Tổng tài sản của VIB năm 2024 tăng trung bình bao nhiêu % so với năm 2021?")
+    assert response.status == ResponseStatus.ERROR and response.calculation is None
+
+
+def test_conflicting_total_resources_rows_do_not_pass(tmp_path):
+    # Assets 1,000; two total-resources rows 1,000 and 1,200; liabilities 900 + equity 100.
+    report = Report("VIB", 2024).balance(2024)
+    report.add(2024, "total_liabilities_and_equity", "TỔNG NỢ PHẢI TRẢ VÀ VỐN CHỦ SỞ HỮU", 1200.0, row=20, page=10)
+    response = app_over(tmp_path, report).ask("Tổng tài sản của VIB cuối năm 2024")
+    identity = check(response, "bank_identity_total_assets")
+    assert identity.status != "PASS"
+    assert response.status != ResponseStatus.SUCCESS
+    assert "Không có dòng" not in identity.message
+
+
+def test_unknown_unit_reference_rows_make_the_identity_not_run(tmp_path):
+    report = Report("VIB", 2024).balance(2024)
+    frame_facts = []
+    for fact in report.facts:
+        if fact["bank_item"] == "total_liabilities_and_equity":
+            fact = {**fact, "unit": None, "unit_status": "unknown", "unit_scale": 1.0, "value": 1000.0 * M}
+        frame_facts.append(fact)
+    report.facts = frame_facts
+    response = app_over(tmp_path, report).ask("Tổng tài sản của VIB cuối năm 2024")
+    identity = check(response, "bank_identity_total_assets")
+    assert identity.status == "NOT_RUN"
+    assert identity.message in response.verification.warnings
