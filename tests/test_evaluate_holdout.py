@@ -525,6 +525,71 @@ def test_a_run_that_never_logged_its_end_blocks_a_second_run(fake, capsys):
     assert "already been run (started)" in capsys.readouterr().err
 
 
+def test_results_left_without_a_run_log_block_a_run(fake, capsys):
+    orphan = fake.holdout_dir / "holdout_v1_results_layer3-off.jsonl"
+    orphan.write_text('{"case_id": "x"}\n', encoding="utf-8")
+    assert fake.run("--configuration", "layer3-off") == 2
+    assert "already been run" in capsys.readouterr().err
+    assert fake.written() == ["holdout_v1_results_layer3-off.jsonl"]
+    assert fake.run("--configuration", "layer3-off", "--owner-approved-rerun", "owner, 2026-12-01: log was lost") == 0
+    capsys.readouterr()
+    assert any(".superseded-" in name for name in fake.written())  # the orphan is kept, not overwritten
+
+
+@pytest.mark.parametrize("name", ["holdout_v1_summary_layer3-on.json", "holdout_v1_results_layer3-on.jsonl.superseded-20261201T000000Z"])
+def test_any_earlier_output_of_the_configuration_blocks_a_run(fake, capsys, name):
+    (fake.holdout_dir / name).write_text("{}", encoding="utf-8")
+    fake.llm_state = FAKE_LLM_STATE
+    assert fake.run("--configuration", "layer3-on") == 2
+    assert "already been run" in capsys.readouterr().err
+    assert fake.written() == [name]
+
+
+def test_a_held_run_lock_blocks_a_second_invocation(fake, capsys):
+    lock = fake.holdout_dir / "holdout_v1_run.lock"
+    lock.write_text("held by another run", encoding="utf-8")
+    assert fake.run("--configuration", "layer3-off") == 2
+    assert "lock" in capsys.readouterr().err
+    assert lock.read_text(encoding="utf-8") == "held by another run"
+    assert fake.written() == ["holdout_v1_run.lock"] and fake.built == []
+
+
+def test_the_run_lock_is_released_after_a_run_a_preflight_and_a_refusal(fake, capsys):
+    lock = fake.holdout_dir / "holdout_v1_run.lock"
+    assert fake.run("--configuration", "layer3-off", "--preflight-only") == 0
+    assert not lock.exists()
+    assert fake.run("--configuration", "layer3-off") == 0
+    assert not lock.exists()
+    assert fake.run("--configuration", "layer3-off") == 2  # refused after the lock was taken
+    assert not lock.exists()
+    capsys.readouterr()
+
+
+def test_the_lock_is_taken_before_the_run_state_is_read(fake, monkeypatch, capsys):
+    lock = fake.holdout_dir / "holdout_v1_run.lock"
+    real_read = holdout.read_run_log
+
+    def read_under_lock():
+        assert lock.exists(), "the run state was read without holding the run lock"
+        return real_read()
+
+    monkeypatch.setattr(holdout, "read_run_log", read_under_lock)
+    assert fake.run("--configuration", "layer3-off", "--preflight-only") == 0
+    capsys.readouterr()
+
+
+def test_an_interrupted_run_releases_the_lock(fake, monkeypatch, capsys):
+    def interrupted(app, items, configuration):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(holdout, "ask_all", interrupted)
+    assert fake.run("--configuration", "layer3-off") == 1
+    capsys.readouterr()
+    assert not (fake.holdout_dir / "holdout_v1_run.lock").exists()
+    log = [json.loads(line) for line in (fake.holdout_dir / "holdout_v1_run_log.jsonl").read_text().splitlines()]
+    assert [e["event"] for e in log] == ["started", "aborted"]
+
+
 def test_an_empty_rerun_note_is_refused(fake, capsys):
     with pytest.raises(SystemExit):
         fake.run("--configuration", "layer3-off", "--owner-approved-rerun", " ")

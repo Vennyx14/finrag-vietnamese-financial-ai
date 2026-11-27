@@ -46,6 +46,7 @@ from datetime import datetime, timezone
 import json
 import logging
 import math
+import os
 from pathlib import Path
 import platform
 import subprocess
@@ -72,6 +73,7 @@ SEALED_IDS_SHA256 = "ad52a2389141bf4451e33caafcf147f6e23021037b76846ad8365ae94eb
 GATE_MAX_UPPER = 0.05
 WILSON_Z = 1.959963984540054
 CONFIGURATIONS = ("layer3-off", "layer3-on")
+LOCK_NAME = "holdout_v1_run.lock"
 
 GIT_CWD = REPO_ROOT
 HOLDOUT_DIR = REPO_ROOT / "data" / "processed" / "holdout"
@@ -115,6 +117,41 @@ class Refusal(Exception):
     """A condition for the one-time run does not hold. Nothing has been written."""
 
 
+class RunLock:
+    """An exclusive reservation of the holdout folder: a lock file created with O_EXCL.
+
+    Two invocations cannot both hold it, so they cannot both pass the once-only check. A
+    lock left by a run that died is never removed here; the owner removes it after checking
+    that no run is active (review finding 5).
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.held = False
+
+    def acquire(self) -> None:
+        if not self.path.parent.is_dir():
+            raise Refusal("data/processed/holdout/ does not exist")
+        try:
+            descriptor = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            raise Refusal(f"{self.path.name} exists: another run holds the holdout folder, or one stopped without "
+                          "releasing it; delete the lock only after checking that no run is active") from None
+        except OSError as error:
+            raise Refusal(f"the run lock cannot be created ({type(error).__name__})") from None
+        self.held = True
+        with os.fdopen(descriptor, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"pid": os.getpid(), "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}))
+
+    def release(self) -> None:
+        if self.held:
+            self.held = False
+            try:
+                os.remove(self.path)
+            except FileNotFoundError:
+                pass
+
+
 @dataclass
 class Preflight:
     configuration: str
@@ -125,6 +162,7 @@ class Preflight:
     labels: List[Dict[str, Any]]
     questions: Dict[int, str]
     rerun_note: Optional[str]
+    lock: Optional[RunLock] = None
 
 
 # --- Scoring ------------------------------------------------------------------------------
@@ -360,7 +398,12 @@ def check_git(records: Dict[str, Optional[str]]) -> Tuple[str, str]:
 
 
 def output_paths(configuration: str) -> List[Path]:
-    return [RUN_LOG_PATH, results_path(configuration), summary_path(configuration), LLM_CACHE_DIR / "entry.json"]
+    return [RUN_LOG_PATH, results_path(configuration), summary_path(configuration), lock_path(),
+            LLM_CACHE_DIR / "entry.json"]
+
+
+def lock_path() -> Path:
+    return HOLDOUT_DIR / LOCK_NAME
 
 
 def results_path(configuration: str) -> Path:
@@ -472,13 +515,24 @@ def read_run_log() -> List[Dict[str, Any]]:
     return [json.loads(line) for line in RUN_LOG_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def earlier_outputs(configuration: str) -> List[Path]:
+    """Result or summary files of this configuration, kept or superseded."""
+    names = (results_path(configuration).name, summary_path(configuration).name)
+    if not HOLDOUT_DIR.is_dir():
+        return []
+    return sorted(p for p in HOLDOUT_DIR.iterdir() if any(p.name == n or p.name.startswith(n + ".") for n in names))
+
+
 def already_run(configuration: str, log: Sequence[Dict[str, Any]]) -> Optional[str]:
-    """'completed' if a run finished, 'started' if one never logged its end (a crash); else None."""
+    """Why this configuration counts as run: 'completed', 'started' (no logged end), or files left
+    without a completed log entry (a lost or edited run log, review finding 5); None if never run."""
     events = [entry["event"] for entry in log if entry.get("configuration") == configuration]
     if "completed" in events:
         return "completed"
     if events and events[-1] == "started":
         return "started"
+    if earlier_outputs(configuration):
+        return "result or summary files exist without a completed run in the log"
     return None
 
 
@@ -491,14 +545,20 @@ def preflight(configuration: str, rerun_note: Optional[str]) -> Preflight:
     records = label_tool.seal_records(SEAL_DOC_PATH.read_text(encoding="utf-8"))
     head, freeze = check_git(records)
     check_outputs_protected(configuration)
-    previous = already_run(configuration, read_run_log())
-    if previous and not rerun_note:
-        raise Refusal(f"{configuration} has already been run ({previous}); a second run needs --owner-approved-rerun NOTE")
-    measured = measured_ids(load_sealed_ids())
-    facts = check_facts(records)
-    questions = load_questions(measured)
-    labels, labels_digest = check_labels(records, measured, questions)
-    return Preflight(configuration, head, freeze, labels_digest, facts, labels, questions, rerun_note)
+    lock = RunLock(lock_path())
+    lock.acquire()  # before the run state is read, so two invocations cannot both pass
+    try:
+        previous = already_run(configuration, read_run_log())
+        if previous and not rerun_note:
+            raise Refusal(f"{configuration} has already been run ({previous}); a second run needs --owner-approved-rerun NOTE")
+        measured = measured_ids(load_sealed_ids())
+        facts = check_facts(records)
+        questions = load_questions(measured)
+        labels, labels_digest = check_labels(records, measured, questions)
+    except BaseException:
+        lock.release()
+        raise
+    return Preflight(configuration, head, freeze, labels_digest, facts, labels, questions, rerun_note, lock)
 
 
 # --- Run ----------------------------------------------------------------------------------
@@ -756,11 +816,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     except Refusal as error:
         print(f"REFUSED: {error}. Nothing was run or written.", file=sys.stderr)
         return 2
-    print(f"Preflight passed: {len(context.labels)} labelled questions, code at {FREEZE_TAG} "
-          f"({context.freeze_commit[:7]}), labels {context.labels_sha256[:12]}, facts {context.facts_sha256[:12]}.")
-    if args.preflight_only:
-        return 0
-    return run(context, args.tpm)
+    try:
+        print(f"Preflight passed: {len(context.labels)} labelled questions, code at {FREEZE_TAG} "
+              f"({context.freeze_commit[:7]}), labels {context.labels_sha256[:12]}, facts {context.facts_sha256[:12]}.")
+        if args.preflight_only:
+            return 0
+        return run(context, args.tpm)
+    finally:
+        context.lock.release()
 
 
 if __name__ == "__main__":
