@@ -11,8 +11,12 @@ module to check the frozen labels again before the run; the import never goes th
 other way.
 
 Stdout gets counts only, because the labels hold sealed question text. Findings per
-label go to a report file next to the labels (data/processed/holdout/, gitignored),
-which only the labeller reads. Label format and procedure: docs/holdout_v1_labels.md.
+label go to a report file (<labels>.check.json) that only the labeller reads. The report,
+and the labels file under --write, may only be written inside data/processed/holdout/ on a
+path git ignores and does not track, never on top of an input file. --write also needs
+the seal doc to record the code freeze commit and to hold exactly one "Labels file
+SHA-256" row reading "not recorded yet". An unexpected error is printed by its type only.
+Label format and procedure: docs/holdout_v1_labels.md.
 
 Usage:
     python scripts/compute_holdout_answers.py              # check every label, write the report

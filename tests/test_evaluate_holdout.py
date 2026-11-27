@@ -467,6 +467,17 @@ def test_run_prints_aggregate_scores_only(fake, capsys):
     assert "Row for the evaluation log" in out and "gate FAIL_SAMPLE_SIZE_ONLY" in out
 
 
+def test_each_verdict_names_the_layers_it_decides(fake, capsys):
+    # Owner decision 2026-11-27: layer 3 off decides layers 0-2; layer 3 on, with the comparison, decides layer 3.
+    assert fake.run("--configuration", "layer3-off") == 0
+    assert "layers 0-2" in printed_summary(capsys.readouterr().out)["gate"]["applies_to"]
+    fake.llm_state = FAKE_LLM_STATE
+    assert fake.run("--configuration", "layer3-on") == 0
+    gate = printed_summary(capsys.readouterr().out)["gate"]
+    assert "layer 3" in gate["applies_to"] and "comparison" in gate["applies_to"]
+    assert "2026-11-27" in gate["rule"]
+
+
 def test_per_question_results_go_only_to_the_gitignored_folder(fake, capsys):
     assert fake.run("--configuration", "layer3-off") == 0
     capsys.readouterr()

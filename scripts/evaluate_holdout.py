@@ -2,7 +2,7 @@
 """Score FinRAG once on the sealed holdout (plan step P5.5, the M4 gate).
 
 The sealed set can be used once (docs/holdout_v1_seal.md). This script refuses to run,
-with exit code 2 and nothing written, unless every condition below holds:
+with exit code 2 and nothing left behind, unless every condition below holds:
 
 - the git working tree is clean (untracked files included) and HEAD runs the frozen
   code: the tag p5-freeze exists, the seal doc records its commit, and HEAD is that
@@ -16,9 +16,13 @@ with exit code 2 and nothing written, unless every condition below holds:
   label per measured question and no label for an excluded one, each with the
   question's exact text, and every label recomputes unchanged with
   scripts/compute_holdout_answers.py (which imports nothing from src/);
-- the output files are gitignored, and this configuration has not been run before
-  (data/processed/holdout/holdout_v1_run_log.jsonl) unless --owner-approved-rerun NOTE
-  is given; the note is logged.
+- git tracks no file under data/processed/holdout/ and ignores every output path;
+- no other invocation holds the run lock (data/processed/holdout/holdout_v1_run.lock,
+  created with O_EXCL before the run state is read and removed when the invocation ends;
+  a lock left by a run that died stays until the owner removes it);
+- this configuration has not been run before: the run log has no completed entry and no
+  start without an end, and no result or summary file of it exists, unless
+  --owner-approved-rerun NOTE is given; the note is logged.
 
 It then asks FinRAGApplication once per question and prints aggregate scores only: no
 question text, no question ID, no per-question outcome. Per-question results go to a
@@ -27,10 +31,13 @@ authorise later; this script reads them back only to count transitions between t
 configurations. A run stopped before scoring (LLM transport failure, Ctrl-C) is logged as
 aborted, prints no score and can be started again; replies already received are cached
 in data/processed/holdout/llm_cache/, kept apart from the development cache because the
-cache stores question text (plan step P2.4).
+cache stores question text (plan step P2.4). An unexpected error is printed by its type
+only, because its message could name a sealed question's report.
 
 --dev-silver runs the same scoring on silver v2 (development data) to prove the scorer
-before it sees the sealed set; it refuses any sealed question and writes nothing.
+before it sees the sealed set. Every case must be a frozen development question
+(.codex/development_question_ids.json) or an authored case without a question ID; it never
+opens the sealed-ID file and writes nothing.
 
 Usage:
     python scripts/evaluate_holdout.py --configuration layer3-off --preflight-only
@@ -95,9 +102,14 @@ GATE_RULE = (
     "M4 gate with the P5.1 owner decision (2026-11-19): pooled over every answered question; the upper "
     "Wilson 95% bound of the verified-wrong rate must be at most 5%; with zero wrong answers and too few "
     "answered questions the layer may stay on, labelled 'thử nghiệm', and the thesis says the gate is not "
-    "proven; any wrong answer means the layer is not enabled. Coverage rise and 'no previously correct "
-    "question becomes wrong' are in 'comparison' and are decided by the owner at P5.6."
+    "proven; any wrong answer means the layer is not enabled. Owner decision 2026-11-27: the layer-3-off "
+    "verdict decides layers 0-2; the layer-3-on verdict, with the coverage rise and the count of questions "
+    "correct with layer 3 off but not with it on ('comparison'), decides layer 3. Uncertain labels count."
 )
+APPLIES_TO = {
+    "layer3-off": "layers 0-2 (base path and template planner)",
+    "layer3-on": "layer 3 (LLM planner), read together with 'comparison' (coverage rise, correct off but not on)",
+}
 ANSWERED = (ResponseStatus.SUCCESS, ResponseStatus.WARNING)
 VERIFIED_WRONG = ("WRONG_ANSWER", "OVER_ANSWER")
 RESOLVE = label_tool.RESOLVE
@@ -732,6 +744,7 @@ def run(context: Preflight, tpm: int) -> int:
             "python": platform.python_version(),
         }
         summary = summarize(results, meta, llm_summary(results, state))
+        summary["gate"]["applies_to"] = APPLIES_TO[configuration]
         previous = other_results(configuration, context)
         if previous is None:
             summary["comparison"] = None
