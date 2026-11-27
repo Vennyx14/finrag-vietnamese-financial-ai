@@ -561,47 +561,181 @@ def test_frozen_refusal_label(root):
     assert "value_on_refusal" in codes(calc.check_frozen(dict(filled, numeric_tolerance=calc.DEFAULT_TOLERANCE), root))
 
 
-def test_command_line_prints_counts_only_and_writes_the_report(root, tmp_path, capsys):
+SEAL_ROWS = """| Record | Value |
+|---|---|
+| Code freeze commit | {commit} |
+| Facts parquet SHA-256 | not recorded yet |
+| Labels file SHA-256 | {labels} |
+"""
+FREEZE = f"`{'a' * 40}`"
+
+
+class Protected:
+    """A git checkout whose data/processed/ is ignored, as in the repository."""
+
+    def __init__(self, repo):
+        self.repo = repo
+        self.holdout = repo / "data" / "processed" / "holdout"
+        self.labels = self.holdout / "holdout_v1_labels.jsonl"
+        self.seal = repo / "docs" / "holdout_v1_seal.md"
+
+    def write_seal(self, commit=FREEZE, labels="not recorded yet"):
+        self.seal.write_text(SEAL_ROWS.format(commit=commit, labels=labels), encoding="utf-8")
+
+    def run(self, *extra, labels=None):
+        argv = ["--labels", str(labels or self.labels), "--source-root", str(self.repo), "--seal-doc", str(self.seal)]
+        return calc.main(argv + list(extra))
+
+
+@pytest.fixture
+def protected(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / ".gitignore").write_text("data/processed/**\ndata/external/**\n", encoding="utf-8")
+    write_report(repo)
+    p = Protected(repo)
+    p.holdout.mkdir(parents=True)
+    p.seal.parent.mkdir()
+    p.write_seal()
+    monkeypatch.setattr(calc, "HOLDOUT_DIR", p.holdout)
+    monkeypatch.setattr(calc, "GIT_CWD", repo, raising=False)
+    return p
+
+
+def test_command_line_prints_counts_only_and_writes_the_report(protected, capsys):
     secret = "Câu hỏi niêm phong giả định số 777 của AAA năm 2024 là bao nhiêu?"
-    labels_path = write_labels(tmp_path / "holdout" / "labels.jsonl", [
+    write_labels(protected.labels, [
         identity_label(777, question=secret),
         identity_label(778, gold_value=1.0),  # mismatch
         refusal_label(779, "OUT_OF_SCOPE", "REFUSE_UNSUPPORTED"),
     ])
-    seal = tmp_path / "seal.md"
-    seal.write_text("| Labels file SHA-256 | not recorded yet |\n", encoding="utf-8")
-    code = calc.main(["--labels", str(labels_path), "--source-root", str(root), "--seal-doc", str(seal)])
+    code = protected.run()
     out = capsys.readouterr().out
     assert code == 1
     assert "777" not in out and "HV1_" not in out and "niêm phong" not in out
     counts = json.loads(out.splitlines()[0])
     assert counts["labels"] == 3 and counts["with_errors"] == 1 and counts["error:gold_mismatch"] == 1
-    report = json.loads((tmp_path / "holdout" / "labels.check.json").read_text(encoding="utf-8"))
+    report = json.loads((protected.holdout / "holdout_v1_labels.check.json").read_text(encoding="utf-8"))
     assert [entry["case_id"] for entry in report["labels"]] == ["HV1_0777", "HV1_0778", "HV1_0779"]
 
 
-def test_write_fills_fields_only_when_every_label_is_clean(root, tmp_path, capsys):
-    seal = tmp_path / "seal.md"
-    seal.write_text("no records yet\n", encoding="utf-8")
-    labels_path = write_labels(tmp_path / "labels.jsonl", [identity_label(780), identity_label(781, gold_value=1.0)])
-    before = labels_path.read_text(encoding="utf-8")
-    assert calc.main(["--labels", str(labels_path), "--source-root", str(root), "--seal-doc", str(seal), "--write"]) == 1
-    assert labels_path.read_text(encoding="utf-8") == before
-    write_labels(labels_path, [identity_label(780), refusal_label(782, "OUT_OF_SCOPE", "REFUSE_UNSUPPORTED")])
-    assert calc.main(["--labels", str(labels_path), "--source-root", str(root), "--seal-doc", str(seal), "--write"]) == 0
-    labels = calc.load_labels(labels_path)
-    assert all(calc.check_frozen(label, root).ok for label in labels)
+def test_write_fills_fields_only_when_every_label_is_clean(protected, capsys):
+    write_labels(protected.labels, [identity_label(780), identity_label(781, gold_value=1.0)])
+    before = protected.labels.read_text(encoding="utf-8")
+    assert protected.run("--write") == 1
+    assert protected.labels.read_text(encoding="utf-8") == before
+    write_labels(protected.labels, [identity_label(780), refusal_label(782, "OUT_OF_SCOPE", "REFUSE_UNSUPPORTED")])
+    assert protected.run("--write") == 0
+    labels = calc.load_labels(protected.labels)
+    assert all(calc.check_frozen(label, protected.repo).ok for label in labels)
     capsys.readouterr()
 
 
-def test_write_refuses_once_the_labels_hash_is_recorded(root, tmp_path, capsys):
-    labels_path = write_labels(tmp_path / "labels.jsonl", [identity_label(783)])
-    seal = tmp_path / "seal.md"
-    seal.write_text(f"| Labels file SHA-256 | `{'a' * 64}` |\n", encoding="utf-8")
-    before = labels_path.read_text(encoding="utf-8")
-    assert calc.main(["--labels", str(labels_path), "--source-root", str(root), "--seal-doc", str(seal), "--write"]) == 2
-    assert labels_path.read_text(encoding="utf-8") == before
-    assert "frozen" in capsys.readouterr().err
+# --- Where the calculator may write (review finding 1) ----------------------------------------
+
+
+def files_in(repo):
+    return sorted(str(p.relative_to(repo)) for p in repo.rglob("*") if p.is_file() and ".git" not in p.parts)
+
+
+def refused_cli(protected, capsys, *extra, labels=None):
+    before = files_in(protected.repo.parent)
+    code = protected.run(*extra, labels=labels)
+    err = capsys.readouterr().err
+    assert code == 2, err
+    assert files_in(protected.repo.parent) == before
+    return err
+
+
+def test_report_outside_the_holdout_folder_is_refused(protected, capsys):
+    write_labels(protected.labels, [identity_label(790)])
+    for target in (protected.repo / "docs" / "leak.check.json", protected.repo.parent / "leak.check.json"):
+        assert "data/processed/holdout" in refused_cli(protected, capsys, "--report", str(target))
+        assert not target.exists()
+
+
+def test_report_never_overwrites_an_input(protected, capsys):
+    write_labels(protected.labels, [identity_label(791)])
+    before = protected.labels.read_text(encoding="utf-8")
+    refused_cli(protected, capsys, "--report", str(protected.labels))
+    sealed_ids = protected.holdout / "holdout_v1_ids.json"
+    sealed_ids.write_text('{"ids": [1]}', encoding="utf-8")
+    refused_cli(protected, capsys, "--report", str(sealed_ids))
+    assert protected.labels.read_text(encoding="utf-8") == before
+    assert sealed_ids.read_text(encoding="utf-8") == '{"ids": [1]}'
+
+
+def test_report_through_a_relative_detour_is_resolved(protected, capsys):
+    write_labels(protected.labels, [identity_label(792)])
+    detour = protected.holdout / ".." / ".." / ".." / "docs" / "leak.check.json"
+    refused_cli(protected, capsys, "--report", str(detour))
+    assert not (protected.repo / "docs" / "leak.check.json").exists()
+
+
+def test_report_that_git_tracks_is_refused(protected, capsys):
+    write_labels(protected.labels, [identity_label(793)])
+    tracked = protected.holdout / "old.check.json"
+    tracked.write_text("{}", encoding="utf-8")
+    subprocess.run(["git", "add", "-f", str(tracked)], cwd=protected.repo, check=True)
+    assert "tracks" in refused_cli(protected, capsys, "--report", str(tracked))
+    assert tracked.read_text(encoding="utf-8") == "{}"
+
+
+def test_report_that_git_would_not_ignore_is_refused(protected, capsys):
+    (protected.repo / ".gitignore").write_text("data/external/**\n", encoding="utf-8")
+    write_labels(protected.labels, [identity_label(794)])
+    assert "ignore" in refused_cli(protected, capsys)
+
+
+def test_write_needs_labels_inside_the_protected_folder(protected, capsys):
+    outside = protected.repo / "docs" / "labels.jsonl"
+    write_labels(outside, [identity_label(795)])
+    before = outside.read_text(encoding="utf-8")
+    refused_cli(protected, capsys, "--write", "--report", str(protected.holdout / "x.check.json"), labels=outside)
+    assert outside.read_text(encoding="utf-8") == before
+
+
+# --- When --write may change the labels (review finding 2) ------------------------------------
+
+
+def test_write_refuses_once_the_labels_hash_is_recorded(protected, capsys):
+    write_labels(protected.labels, [identity_label(783)])
+    protected.write_seal(labels=f"`{'b' * 64}`")
+    before = protected.labels.read_text(encoding="utf-8")
+    assert "frozen" in refused_cli(protected, capsys, "--write")
+    assert protected.labels.read_text(encoding="utf-8") == before
+
+
+def test_write_refuses_without_the_seal_doc(protected, capsys):
+    write_labels(protected.labels, [identity_label(784)])
+    protected.seal.unlink()
+    assert "seal doc" in refused_cli(protected, capsys, "--write")
+
+
+@pytest.mark.parametrize(
+    "seal_text",
+    [
+        SEAL_ROWS.format(commit=FREEZE, labels="not recorded yet") + "| Labels file SHA-256 | not recorded yet |\n",
+        SEAL_ROWS.format(commit=FREEZE, labels="not recorded yet") + f"| Labels file SHA-256 | `{'c' * 64}` |\n",
+        SEAL_ROWS.format(commit=FREEZE, labels=f"`{'c' * 64}`") + f"| Labels file SHA-256 | `{'c' * 64}` |\n",
+        SEAL_ROWS.format(commit=FREEZE, labels="pending"),
+        "| Record | Value |\n|---|---|\n| Code freeze commit | " + FREEZE + " |\n",
+    ],
+    ids=["repeated-row", "repeated-with-hash", "repeated-hash", "malformed-value", "missing-row"],
+)
+def test_write_refuses_a_missing_or_ambiguous_labels_record(protected, capsys, seal_text):
+    write_labels(protected.labels, [identity_label(785)])
+    protected.seal.write_text(seal_text, encoding="utf-8")
+    before = protected.labels.read_text(encoding="utf-8")
+    refused_cli(protected, capsys, "--write")
+    assert protected.labels.read_text(encoding="utf-8") == before
+
+
+def test_write_waits_for_the_code_freeze_record(protected, capsys):
+    write_labels(protected.labels, [identity_label(786)])
+    protected.write_seal(commit="not recorded yet")
+    assert "freeze" in refused_cli(protected, capsys, "--write")
 
 
 def test_seal_records_need_exactly_one_filled_row():

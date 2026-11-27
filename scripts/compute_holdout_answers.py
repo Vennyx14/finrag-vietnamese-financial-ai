@@ -32,6 +32,7 @@ import math
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import unicodedata
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -44,8 +45,12 @@ from scripts.sample_holdout import question_shape  # keyword shapes of the seal;
 
 HOLDOUT_DIR = REPO_ROOT / "data" / "processed" / "holdout"
 LABELS_PATH = HOLDOUT_DIR / "holdout_v1_labels.jsonl"
+SEALED_IDS_NAME = "holdout_v1_ids.json"
+REPORT_SUFFIX = ".check.json"
 SEAL_DOC_PATH = REPO_ROOT / "docs" / "holdout_v1_seal.md"
+GIT_CWD = REPO_ROOT
 OCR_PREFIX = "data/external/ViFinQA/financial_statements/"
+UNRECORDED = "not recorded yet"
 
 SPLIT = "holdout_v1"
 LABEL_ORIGIN = "pre-run"
@@ -908,14 +913,72 @@ def load_labels(path: Path) -> List[Dict[str, Any]]:
     return labels
 
 
-def seal_records(doc_text: str) -> Dict[str, Optional[str]]:
-    """Values of the P5 rows in docs/holdout_v1_seal.md: None when missing, unfilled or repeated."""
-    records: Dict[str, Optional[str]] = {}
+def seal_record_states(doc_text: str) -> Dict[str, Tuple[str, Optional[str]]]:
+    """Each P5 row of docs/holdout_v1_seal.md as (state, value).
+
+    state is "recorded" (exactly one row holding a backticked hash of the right length),
+    "unrecorded" (exactly one row reading "not recorded yet"), "missing" (no row) or
+    "ambiguous" (repeated rows, or a value that is neither).
+    """
+    states: Dict[str, Tuple[str, Optional[str]]] = {}
     for name, length in SEAL_RECORDS.items():
-        pattern = re.compile(rf"^\|\s*{re.escape(name)}\s*\|\s*`([0-9a-f]{{{length}}})`\s*\|\s*$", re.MULTILINE)
-        found = pattern.findall(doc_text)
-        records[name] = found[0] if len(found) == 1 else None
-    return records
+        rows = re.findall(rf"^\|\s*{re.escape(name)}\s*\|(.*)\|\s*$", doc_text, re.MULTILINE)
+        if not rows:
+            states[name] = ("missing", None)
+            continue
+        cell = rows[0].strip()
+        recorded = re.fullmatch(rf"`([0-9a-f]{{{length}}})`", cell)
+        if len(rows) > 1:
+            states[name] = ("ambiguous", None)
+        elif recorded:
+            states[name] = ("recorded", recorded.group(1))
+        elif cell == UNRECORDED:
+            states[name] = ("unrecorded", None)
+        else:
+            states[name] = ("ambiguous", None)
+    return states
+
+
+def seal_records(doc_text: str) -> Dict[str, Optional[str]]:
+    """Values of the P5 rows: the hash when recorded exactly once, else None (missing, unfilled, repeated)."""
+    return {name: value if state == "recorded" else None for name, (state, value) in seal_record_states(doc_text).items()}
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=GIT_CWD, capture_output=True, text=True, encoding="utf-8")
+
+
+def protected_output_problem(path: Path, inputs: Iterable[Path]) -> Optional[str]:
+    """Why sealed per-question content may not be written to `path`; None when it may.
+
+    The path must resolve inside data/processed/holdout/, must not be one of the inputs,
+    must not be tracked by git, and git must ignore it (index-aware).
+    """
+    target = path.resolve()
+    if HOLDOUT_DIR.resolve() not in target.parents:
+        return "it is not inside data/processed/holdout/"
+    if any(target == Path(other).resolve() for other in inputs):
+        return "it is one of the input files"
+    if _git("ls-files", "--error-unmatch", "--", str(target)).returncode == 0:
+        return "git tracks it"
+    if _git("check-ignore", "-q", "--", str(target)).returncode != 0:
+        return "git does not ignore it"
+    return None
+
+
+def write_refusal(seal_doc: Path) -> Optional[str]:
+    """Why --write may not change the labels now; None when the labels are not frozen yet."""
+    if not seal_doc.is_file():
+        return "the seal doc is missing, so nothing shows that the labels are not frozen yet"
+    states = seal_record_states(seal_doc.read_text(encoding="utf-8"))
+    labels_state = states["Labels file SHA-256"][0]
+    if labels_state == "recorded":
+        return "the seal doc already records the labels hash, so the labels are frozen"
+    if labels_state != "unrecorded":
+        return f"the seal doc's 'Labels file SHA-256' row is {labels_state}; it must appear once and read '{UNRECORDED}'"
+    if states["Code freeze commit"][0] != "recorded":
+        return "the seal doc does not record the code freeze commit yet; labels are written after the freeze"
+    return None
 
 
 def check_file(labels: List[Dict[str, Any]], source_root: Optional[Path]) -> Tuple[List[LabelCheck], Counter]:
@@ -962,17 +1025,28 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not args.labels.is_file():
         print(f"ERROR: labels file not found: {args.labels}", file=sys.stderr)
         return 2
-    if args.write and args.seal_doc.is_file() and seal_records(args.seal_doc.read_text(encoding="utf-8"))["Labels file SHA-256"]:
-        print("ERROR: the seal doc already records the labels hash, so the labels are frozen; nothing written.",
-              file=sys.stderr)
+    report_path = args.report or args.labels.with_name(args.labels.stem + REPORT_SUFFIX)
+    inputs = [args.labels, args.seal_doc, HOLDOUT_DIR / SEALED_IDS_NAME]
+    # Everything this script writes holds sealed per-question content, so it may only land in
+    # the gitignored holdout folder and never on top of an input (review finding, 2026-11-27).
+    problem = protected_output_problem(report_path, inputs)
+    if problem is None and not report_path.name.endswith(REPORT_SUFFIX):
+        problem = f"its name does not end with {REPORT_SUFFIX}"
+    if problem:
+        print(f"ERROR: the report may not be written to {report_path}: {problem}. Nothing written.", file=sys.stderr)
         return 2
+    if args.write:
+        problem = protected_output_problem(args.labels, [args.seal_doc, HOLDOUT_DIR / SEALED_IDS_NAME, report_path])
+        problem = problem or write_refusal(args.seal_doc)
+        if problem:
+            print(f"ERROR: --write refused: {problem}. Nothing written.", file=sys.stderr)
+            return 2
     try:
         labels = load_labels(args.labels)
     except LabelError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
     checks, counts = check_file(labels, args.source_root)
-    report_path = args.report or args.labels.with_name(args.labels.stem + ".check.json")
     report = {
         "labels_file": str(args.labels),
         "labels_sha256_before": sha256_file(args.labels),
