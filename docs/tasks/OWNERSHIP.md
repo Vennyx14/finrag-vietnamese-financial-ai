@@ -4,4 +4,4 @@ One row per open branch. The agent that starts a task adds its row; the agent th
 
 | Branch | Client | Task file | Files owned |
 |---|---|---|---|
-| (none open) | | | |
+| `p5-tools` | Claude Code | `docs/tasks/p5-tools.md` | `scripts/compute_holdout_answers.py`, `scripts/evaluate_holdout.py`, `tests/holdout_fakes.py`, `tests/test_compute_holdout_answers.py`, `tests/test_evaluate_holdout.py`, `docs/holdout_v1_labels.md`, `docs/holdout_v1_seal.md` |
