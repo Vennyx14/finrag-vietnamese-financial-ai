@@ -371,9 +371,14 @@ def summary_path(configuration: str) -> Path:
     return HOLDOUT_DIR / f"holdout_v1_summary_{configuration}.json"
 
 
-def check_outputs_ignored(configuration: str) -> None:
+def check_outputs_protected(configuration: str) -> None:
+    """No file under the holdout folder is tracked, and git ignores every output path (index-aware)."""
+    listed = git("ls-files", "-z", "--", str(HOLDOUT_DIR))
+    tracked = [p for p in listed.stdout.split("\0") if p]
+    if listed.returncode != 0 or tracked:
+        raise Refusal(f"{len(tracked)} file(s) under data/processed/holdout/ are tracked by git, or git cannot list them")
     for path in output_paths(configuration):
-        if git("check-ignore", "-q", "--no-index", str(path)).returncode != 0:
+        if git("check-ignore", "-q", "--", str(path)).returncode != 0:
             raise Refusal(f"{path.name} would not be gitignored; per-question output must never be trackable")
 
 
@@ -485,7 +490,7 @@ def preflight(configuration: str, rerun_note: Optional[str]) -> Preflight:
         raise Refusal("docs/holdout_v1_seal.md is missing")
     records = label_tool.seal_records(SEAL_DOC_PATH.read_text(encoding="utf-8"))
     head, freeze = check_git(records)
-    check_outputs_ignored(configuration)
+    check_outputs_protected(configuration)
     previous = already_run(configuration, read_run_log())
     if previous and not rerun_note:
         raise Refusal(f"{configuration} has already been run ({previous}); a second run needs --owner-approved-rerun NOTE")

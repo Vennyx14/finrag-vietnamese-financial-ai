@@ -383,6 +383,29 @@ def test_refuses_facts_that_differ_from_the_frozen_ones(fake, capsys):
     assert "facts parquet differs" in refused(fake, capsys)
 
 
+def track_at_the_freeze(h, path):
+    """Force-add a file under the holdout folder and move the freeze onto that commit (review finding 3)."""
+    git(h.repo, "add", "-f", str(path))
+    h.commit("track a holdout file by mistake")
+    git(h.repo, "tag", "-f", "p5-freeze")
+    h.record()
+
+
+def test_refuses_an_output_file_that_git_tracks(fake, capsys):
+    tracked = fake.holdout_dir / "holdout_v1_summary_layer3-off.json"
+    tracked.write_text("{}", encoding="utf-8")
+    track_at_the_freeze(fake, tracked)
+    before = fake.written()
+    assert fake.run("--configuration", "layer3-off") == 2
+    assert "tracked" in capsys.readouterr().err
+    assert fake.written() == before and tracked.read_text(encoding="utf-8") == "{}"
+
+
+def test_refuses_when_the_sealed_id_file_is_tracked(fake, capsys):
+    track_at_the_freeze(fake, fake.holdout_dir / "holdout_v1_ids.json")
+    assert "tracked" in refused(fake, capsys)
+
+
 def test_refuses_outputs_that_git_would_track(fake, monkeypatch, capsys):
     outputs = fake.repo / "outputs"
     monkeypatch.setattr(holdout, "HOLDOUT_DIR", outputs)
