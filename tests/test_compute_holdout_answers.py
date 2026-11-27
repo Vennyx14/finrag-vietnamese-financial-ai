@@ -327,31 +327,67 @@ def test_compound_growth(root):
     assert abs(exact - expected) < Decimal("1e-38")
 
 
-def test_argmax_names_the_winner_and_needs_accepted_labels(root):
+YEARS = {"2024": ["2024", "năm 2024"], "2023": ["2023", "năm 2023"]}
+
+
+def test_argmax_names_the_winner_and_needs_its_spellings(root):
     operands = [operand("revenue_2024"), operand("revenue_2023")]
     program = [{"id": "w", "op": "argmax", "args": ["revenue_2024", "revenue_2023"], "labels": ["2024", "2023"]}]
     missing = calc.check_label(value_label(123, operands, program, "tỷ đồng"), root)
     assert "missing_field" in codes(missing)
-    label = value_label(124, operands, program, "tỷ đồng", accepted_answer_labels=["2024", "năm 2024"])
+    label = value_label(124, operands, program, "tỷ đồng", answer_label_spellings=YEARS)
     check = computed(label, root)
     assert check.computed["gold_answer_label"] == "2024"
     assert check.computed["gold_value_exact"] == "500"
-    argmin = value_label(125, operands, [dict(program[0], op="argmin")], "tỷ đồng", accepted_answer_labels=["2023"])
+    assert check.computed["accepted_answers"] == [{"reading": "gold", "value_exact": "500", "labels": ["2024", "năm 2024"]}]
+    argmin = value_label(125, operands, [dict(program[0], op="argmin")], "tỷ đồng", answer_label_spellings=YEARS)
     assert computed(argmin, root).computed["gold_answer_label"] == "2023"
 
 
-def test_accepted_labels_must_include_the_winner(root):
+def test_spellings_must_cover_the_winner_and_name_it(root):
     operands = [operand("revenue_2024"), operand("revenue_2023")]
     program = [{"id": "w", "op": "argmax", "args": ["revenue_2024", "revenue_2023"], "labels": ["2024", "2023"]}]
-    label = value_label(126, operands, program, "tỷ đồng", accepted_answer_labels=["2023"])
-    assert "bad_accepted_labels" in codes(calc.check_label(label, root))
+    for spellings in ({"2023": ["2023"]}, {"2024": ["năm 2024"]}, {"2024": "2024"}):
+        label = value_label(126, operands, program, "tỷ đồng", answer_label_spellings=spellings)
+        assert "bad_spellings" in codes(calc.check_label(label, root))
+
+
+def test_the_flat_accepted_label_list_is_no_longer_read(root):
+    operands = [operand("revenue_2024"), operand("revenue_2023")]
+    program = [{"id": "w", "op": "argmax", "args": ["revenue_2024", "revenue_2023"], "labels": ["2024", "2023"]}]
+    label = value_label(129, operands, program, "tỷ đồng", answer_label_spellings=YEARS, accepted_answer_labels=["2024"])
+    assert "renamed_field" in codes(calc.check_label(label, root))
 
 
 def test_a_tie_has_no_single_winner(root):
     operands = [operand("revenue_2024"), dict(operand("revenue_2024"), name="revenue_copy")]
     program = [{"id": "w", "op": "argmax", "args": ["revenue_2024", "revenue_copy"], "labels": ["A", "B"]}]
-    label = value_label(127, operands, program, "tỷ đồng", accepted_answer_labels=["A"])
+    label = value_label(127, operands, program, "tỷ đồng", answer_label_spellings={"A": ["A"], "B": ["B"]})
     assert "tie" in codes(calc.check_label(label, root))
+
+
+def ambiguous_selection(qid, **overrides):
+    """Readings (2024, 500 tỷ) by the main program and (2023, 400 tỷ) by the alternative (review finding 7)."""
+    operands = [operand("revenue_2024"), operand("revenue_2023")]
+    pick = {"args": ["revenue_2024", "revenue_2023"], "labels": ["2024", "2023"]}
+    return value_label(qid, operands, [dict(pick, id="w", op="argmax")], "tỷ đồng", ground_truth_status="AMBIGUOUS",
+                       alternative_programs={"LOWEST": [dict(pick, id="w", op="argmin")]},
+                       answer_label_spellings=YEARS, **overrides)
+
+
+def test_an_ambiguous_selection_keeps_each_value_with_its_name(root):
+    check = computed(ambiguous_selection(128), root)
+    assert check.computed["alternatives"] == {"LOWEST": "400"}
+    assert check.computed["accepted_answers"] == [
+        {"reading": "gold", "value_exact": "500", "labels": ["2024", "năm 2024"]},
+        {"reading": "LOWEST", "value_exact": "400", "labels": ["2023", "năm 2023"]},
+    ]
+
+
+def test_a_selection_with_a_plain_alternative_is_refused(root):
+    label = ambiguous_selection(129)
+    label["alternative_programs"] = {"MAX_ONLY": [{"id": "m", "op": "max", "args": ["revenue_2024", "revenue_2023"]}]}
+    assert "selection_mismatch" in codes(calc.check_label(label, root))
 
 
 def test_steps_can_build_on_earlier_steps(root):
@@ -535,8 +571,7 @@ def test_hand_values_exact_rounded_and_mismatching(root):
 def test_hand_answer_label_and_kind_are_compared(root):
     operands = [operand("revenue_2024"), operand("revenue_2023")]
     program = [{"id": "w", "op": "argmax", "args": ["revenue_2024", "revenue_2023"], "labels": ["2024", "2023"]}]
-    label = value_label(183, operands, program, "tỷ đồng", accepted_answer_labels=["2023", "2024"],
-                        gold_answer_label="2023")
+    label = value_label(183, operands, program, "tỷ đồng", answer_label_spellings=YEARS, gold_answer_label="2023")
     assert "answer_label_mismatch" in codes(calc.check_label(label, root))
     assert "answer_kind_mismatch" in codes(calc.check_label(identity_label(184, answer_kind="ratio"), root))
 

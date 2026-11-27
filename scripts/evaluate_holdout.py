@@ -58,7 +58,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from scripts import compute_holdout_answers as label_tool  # label side: imports nothing from src/
-from scripts.evaluate_silver import score_case, summarize as silver_summary
+from scripts.evaluate_silver import score_case, summarize as silver_summary, value_matches
 from scripts.run_layer3_coverage import DEFAULT_TPM_BUDGET, PacedProvider, answer_layer, ask_with_retry, describe
 from scripts.sample_holdout import load_development_ids, question_shape, seal_hash
 from src.application.models import ErrorCategory, FinRAGResponse, ResponseStatus
@@ -183,18 +183,27 @@ def as_silver_case(label: Dict[str, Any]) -> Dict[str, Any]:
 def score_holdout_case(label: Dict[str, Any], response: FinRAGResponse) -> str:
     """evaluate_silver.score_case, plus: an answer naming the wrong company or year is wrong.
 
-    When the label lists accepted_answer_labels (an argmax/argmin question), a matching
-    value is correct only if the answer also names one of those labels. An answer with
-    no number is wrong (silver's scorer would raise on it).
+    When the label holds accepted_answers (an argmax/argmin question, one pair per reading),
+    an answer is correct only if its number and its named winner match the same pair: with
+    readings (A, 100) and (B, 90), (A, 90) is wrong (review finding 7). Each number is compared
+    by evaluate_silver.value_matches under the label's tolerance. Silver labels have no pairs,
+    so their score is unchanged. An answer with no number is wrong (silver's scorer would
+    raise on it).
     """
     answered = response.status in ANSWERED
     if answered and (response.calculation is None or response.calculation.value is None):
         return "OVER_ANSWER" if label.get("gold_value") is None else "WRONG_ANSWER"
     outcome = score_case(as_silver_case(label), response)
-    accepted = label.get("accepted_answer_labels")
-    if outcome == "CORRECT" and answered and accepted:
-        if _norm(response.calculation.answer_label) not in {_norm(name) for name in accepted}:
-            return "WRONG_ANSWER"
+    pairs = label.get("accepted_answers")
+    if answered and pairs:
+        named = _norm(response.calculation.answer_label)
+        unit = SCORER_UNITS[label["gold_unit"]]
+        for pair in pairs:
+            reading = {"gold_value": float(pair["value_exact"]), "gold_unit": unit, "ground_truth_status": "ANSWERABLE",
+                       "numeric_tolerance": label["numeric_tolerance"]}
+            if named in {_norm(name) for name in pair["labels"]} and value_matches(reading, response.calculation.value):
+                return "CORRECT"
+        return "WRONG_ANSWER"
     return outcome
 
 

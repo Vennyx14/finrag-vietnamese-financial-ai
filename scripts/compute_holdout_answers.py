@@ -136,7 +136,7 @@ SELECTION_OPS = ("argmax", "argmin")
 
 # Fields this script computes; --write fills them and the scorer checks them.
 COMPUTED_FIELDS = ("question_type", "company_group", "answer_kind", "gold_value", "gold_value_exact",
-                   "alternatives", "gold_answer_label", "numeric_tolerance")
+                   "alternatives", "gold_answer_label", "accepted_answers", "numeric_tolerance")
 
 # Rows of docs/holdout_v1_seal.md that the P5 tools read: name -> hex length.
 SEAL_RECORDS = {
@@ -724,7 +724,7 @@ def _check_label(label: Dict[str, Any], source_root: Optional[Path]) -> LabelChe
     computed: Dict[str, Any] = {"question_type": question_shape(question), "company_group": company_group(tickers)}
     if not has_value:
         for key in ("gold_value", "gold_value_exact", "program", "operands", "alternatives", "alternative_programs",
-                    "accepted_answer_labels", "gold_answer_label"):
+                    "accepted_answer_labels", "answer_label_spellings", "accepted_answers", "gold_answer_label"):
             if label.get(key) not in (None, [], {}):
                 check.error("value_on_refusal", f"{status} has no gold value, so '{key}' must be absent")
         check.computed = computed
@@ -775,19 +775,18 @@ def _check_label(label: Dict[str, Any], source_root: Optional[Path]) -> LabelChe
     computed.update({"answer_kind": answer.kind, "gold_value_exact": exact_string(gold)})
     computed["gold_value"] = float(computed["gold_value_exact"])
     computed["gold_answer_label"] = answer.label
-    if answer.label is not None and label.get("accepted_answer_labels") is None:
-        check.error("missing_field", "an argmax/argmin answer needs 'accepted_answer_labels' (the winner and its other spellings)")
-    accepted = label.get("accepted_answer_labels")
-    if accepted is not None:
-        if answer.label is None:
-            check.error("labels_without_selection", "accepted_answer_labels needs a final argmax/argmin step")
-        elif not (isinstance(accepted, list) and all(isinstance(x, str) and x.strip() for x in accepted)) or answer.label not in accepted:
-            check.error("bad_accepted_labels", f"accepted_answer_labels must be a list of names that includes {answer.label!r}")
+    if label.get("accepted_answer_labels") is not None:
+        check.error("renamed_field", "accepted_answer_labels was replaced by answer_label_spellings "
+                    "(docs/holdout_v1_labels.md, section 3.3)")
 
-    alternatives = _alternatives(label, quantities, answer, gold_unit, status, check)
-    if alternatives is None:
+    readings = _alternatives(label, quantities, answer, gold_unit, status, check)
+    if readings is None:
         return check
-    computed["alternatives"] = alternatives
+    computed["alternatives"] = {name: value for name, (value, _) in readings.items()}
+    pairs = _accepted_answers(label, answer, computed["gold_value_exact"], readings, check)
+    if pairs is False:
+        return check
+    computed["accepted_answers"] = pairs
     used = _names_used(label)
     for name in quantities:
         if name not in used:
@@ -797,7 +796,38 @@ def _check_label(label: Dict[str, Any], source_root: Optional[Path]) -> LabelChe
     return check
 
 
-def _alternatives(label, quantities, answer: Quantity, gold_unit: str, status: str, check: LabelCheck) -> Optional[Dict[str, str]]:
+def _accepted_answers(label, answer: Quantity, gold_exact: str, readings: Dict[str, Tuple[str, Optional[str]]],
+                      check: LabelCheck) -> Any:
+    """For an argmax/argmin answer, each reading's value with its own winner's spellings.
+
+    Returns None when the answer names no winner, the list of pairs otherwise, and False after
+    an error. Keeping value and name together means an AMBIGUOUS label with readings (A, 100)
+    and (B, 90) never accepts (A, 90) (review finding 7).
+    """
+    spellings = label.get("answer_label_spellings")
+    winners = [("gold", gold_exact, answer.label)] + [(name, value, winner) for name, (value, winner) in readings.items()]
+    if {winner is None for _, _, winner in winners} == {True, False}:
+        check.error("selection_mismatch", "every reading must end in argmax/argmin, or none may")
+        return False
+    if answer.label is None:
+        if spellings is not None:
+            check.error("labels_without_selection", "answer_label_spellings needs a final argmax/argmin step")
+            return False
+        return None
+    if spellings is None:
+        check.error("missing_field", "an argmax/argmin answer needs 'answer_label_spellings' (each winner and its other spellings)")
+        return False
+    for _, _, winner in winners:
+        names = spellings.get(winner) if isinstance(spellings, dict) else None
+        if not (isinstance(names, list) and names and all(isinstance(n, str) and n.strip() for n in names) and winner in names):
+            check.error("bad_spellings", f"answer_label_spellings must map {winner!r} to a list of its spellings, itself included")
+            return False
+    return [{"reading": reading, "value_exact": value, "labels": list(spellings[winner])} for reading, value, winner in winners]
+
+
+def _alternatives(label, quantities, answer: Quantity, gold_unit: str, status: str,
+                  check: LabelCheck) -> Optional[Dict[str, Tuple[str, Optional[str]]]]:
+    """Each alternative reading's exact value in the gold unit and, after argmax/argmin, its winner."""
     programs = label.get("alternative_programs") or {}
     if not isinstance(programs, dict):
         check.error("bad_alternatives", "alternative_programs must map a name to a list of steps")
@@ -808,13 +838,13 @@ def _alternatives(label, quantities, answer: Quantity, gold_unit: str, status: s
     if status != "AMBIGUOUS" and programs:
         check.error("alternatives_not_ambiguous", "alternative_programs are only scored when ground_truth_status is AMBIGUOUS")
         return None
-    values: Dict[str, str] = {}
+    values: Dict[str, Tuple[str, Optional[str]]] = {}
     for name, steps in sorted(programs.items()):
         try:
             alternative, _ = run_program(steps, quantities, where=f"alternative {name}")
             if alternative.kind != answer.kind:
                 raise LabelError("alternative_kind", f"alternative {name} is a {alternative.kind}, the answer a {answer.kind}")
-            values[name] = exact_string(to_gold_unit(alternative, gold_unit))
+            values[name] = (exact_string(to_gold_unit(alternative, gold_unit)), alternative.label)
         except LabelError as error:
             check.error(error.code, str(error))
             return None
@@ -889,7 +919,8 @@ def check_frozen(label: Dict[str, Any], source_root: Optional[Path] = REPO_ROOT)
         if label.get(key) != value:
             check.error("not_filled", f"'{key}' is not stored as computed; run compute_holdout_answers.py --write")
     if check.computed.get("gold_value_exact") is None:
-        for key in ("answer_kind", "gold_value", "gold_value_exact", "gold_answer_label", "numeric_tolerance"):
+        for key in ("answer_kind", "gold_value", "gold_value_exact", "gold_answer_label", "accepted_answers",
+                    "numeric_tolerance"):
             if label.get(key) is not None:
                 check.error("value_on_refusal", f"'{key}' must be absent on a label without a gold value")
     return check
@@ -899,7 +930,7 @@ def filled_label(label: Dict[str, Any], check: LabelCheck) -> Dict[str, Any]:
     """The label with computed fields written in; operands get their normalized values."""
     updated = dict(label)
     for key, value in check.computed.items():
-        if key == "gold_answer_label" and value is None:
+        if key in ("gold_answer_label", "accepted_answers") and value is None:
             updated.pop(key, None)
             continue
         updated[key] = value

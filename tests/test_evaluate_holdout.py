@@ -73,7 +73,8 @@ def raw_labels():
         identity_label(OVER_REFUSED, "revenue_2024", "VND", question=QUESTIONS[OVER_REFUSED]),
         value_label(WHICH_YEAR, years,
                     [{"id": "w", "op": "argmax", "args": ["revenue_2024", "revenue_2023"], "labels": ["2024", "2023"]}],
-                    "tỷ đồng", question=QUESTIONS[WHICH_YEAR], accepted_answer_labels=["2024", "năm 2024"]),
+                    "tỷ đồng", question=QUESTIONS[WHICH_YEAR],
+                    answer_label_spellings={"2024": ["2024", "năm 2024"], "2023": ["2023"]}),
     ]
 
 
@@ -721,10 +722,34 @@ def test_entity_answers_must_name_an_accepted_label(root):
     years = [operand("revenue_2024"), operand("revenue_2023")]
     label = frozen(value_label(6, years, [{"id": "w", "op": "argmax", "args": ["revenue_2024", "revenue_2023"],
                                            "labels": ["2024", "2023"]}], "tỷ đồng",
-                               accepted_answer_labels=["2024", "năm 2024"]), root)
+                               answer_label_spellings={"2024": ["2024", "năm 2024"], "2023": ["2023"]}), root)
     assert holdout.score_holdout_case(label, answer(5e11, label="Năm  2024")) == "CORRECT"
     assert holdout.score_holdout_case(label, answer(5e11, label="2023")) == "WRONG_ANSWER"
     assert holdout.score_holdout_case(label, answer(5e11, label=None)) == "WRONG_ANSWER"
+
+
+def paired_label():
+    """Two readings, (A, 100 tỷ) and (B, 90 tỷ), as the calculator stores them (review finding 7)."""
+    return {
+        "expected_system_behavior": "RESOLVE_AND_CALCULATE", "ground_truth_status": "AMBIGUOUS",
+        "gold_value": 100.0, "gold_value_exact": "100", "gold_unit": "tỷ đồng", "alternatives": {"OTHER": "90"},
+        "numeric_tolerance": {"rel_tol": 1e-9, "abs_tol": 1e-9},
+        "accepted_answers": [{"reading": "gold", "value_exact": "100", "labels": ["A", "công ty A"]},
+                             {"reading": "OTHER", "value_exact": "90", "labels": ["B"]}],
+    }
+
+
+@pytest.mark.parametrize(
+    "value, name, outcome",
+    [(100e9, "A", "CORRECT"), (100e9, "Công ty A", "CORRECT"), (90e9, "B", "CORRECT"),
+     (90e9, "A", "WRONG_ANSWER"), (100e9, "B", "WRONG_ANSWER"), (95e9, "A", "WRONG_ANSWER")],
+)
+def test_an_ambiguous_selection_accepts_only_a_value_with_its_own_name(value, name, outcome):
+    assert holdout.score_holdout_case(paired_label(), answer(value, label=name)) == outcome
+
+
+def test_a_refusal_of_a_paired_label_is_still_scored_as_a_refusal():
+    assert holdout.score_holdout_case(paired_label(), refusal(ErrorCategory.DATA_NOT_FOUND)) == "OVER_REFUSAL"
 
 
 def test_an_answer_without_a_number_is_wrong(root):
