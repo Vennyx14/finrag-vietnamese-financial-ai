@@ -704,38 +704,74 @@ def test_dev_silver_refuses_holdout_labels(no_seal, monkeypatch, capsys):
     capsys.readouterr()
 
 
-def test_dev_silver_refuses_sealed_questions(no_seal, monkeypatch, capsys):
+@pytest.fixture
+def dev_ids(no_seal, monkeypatch):
+    """Frozen development IDs 1, 2 and 4: a synthetic copy of .codex/development_question_ids.json."""
+    ids = [1, 2, 4]
+    path = no_seal / "development_question_ids.json"
+    path.write_text(json.dumps({"ids": ids, "count": len(ids), "sha256": sample.seal_hash(ids)}), encoding="utf-8")
+    monkeypatch.setattr(sample, "DEVELOPMENT_IDS_PATH", path)
+    return no_seal
+
+
+def write_cases(path, cases):
+    path.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
+    return path
+
+
+def must_not_start(*args, **kwargs):
+    pytest.fail("the application must not start")
+
+
+def test_dev_silver_refuses_questions_outside_the_development_ids(dev_ids, monkeypatch, capsys):
     sample.HOLDOUT_PATH.parent.mkdir()
     sample.HOLDOUT_PATH.write_text(json.dumps({"ids": [7], "report": {}}), encoding="utf-8")
-    path = no_seal / "cases.jsonl"
-    path.write_text(json.dumps(silver_case("X", 7, "q")) + "\n", encoding="utf-8")
-    monkeypatch.setattr(holdout, "build_application", lambda *a, **k: pytest.fail("must not start"))
+    monkeypatch.setattr(holdout, "build_application", must_not_start)
+    for qid in (7, 8):  # a sealed question, and one that is neither sealed nor a development question
+        path = write_cases(dev_ids / f"cases_{qid}.jsonl", [silver_case("X", qid, "q")])
+        assert holdout.main(["--dev-silver", str(path)]) == 2
+        assert "not frozen development questions" in capsys.readouterr().err
+
+
+def test_dev_silver_refuses_a_case_without_an_id_unless_it_is_authored(dev_ids, monkeypatch, capsys):
+    monkeypatch.setattr(holdout, "build_application", must_not_start)
+    path = write_cases(dev_ids / "cases.jsonl", [silver_case("A", 1, "câu A"), silver_case("B", None, "câu B")])
     assert holdout.main(["--dev-silver", str(path)]) == 2
-    assert "1 of these questions are sealed" in capsys.readouterr().err
+    assert "no question ID" in capsys.readouterr().err
 
 
-def test_dev_silver_refuses_unknown_questions_without_the_seal(no_seal, monkeypatch, capsys):
+def test_dev_silver_refuses_without_valid_development_ids(no_seal, monkeypatch, capsys):
     monkeypatch.setattr(sample, "DEVELOPMENT_IDS_PATH", no_seal / "no_dev_ids.json")
-    path = no_seal / "cases.jsonl"
-    path.write_text(json.dumps(silver_case("X", 1, "q")) + "\n", encoding="utf-8")
-    monkeypatch.setattr(holdout, "build_application", lambda *a, **k: pytest.fail("must not start"))
+    monkeypatch.setattr(holdout, "build_application", must_not_start)
+    path = write_cases(no_seal / "cases.jsonl", [silver_case("X", 1, "q")])
     assert holdout.main(["--dev-silver", str(path)]) == 2
     capsys.readouterr()
 
 
-def test_dev_silver_scores_and_writes_nothing(no_seal, monkeypatch, capsys):
-    sample.HOLDOUT_PATH.parent.mkdir()
-    sample.HOLDOUT_PATH.write_text(json.dumps({"ids": [99], "report": {}}), encoding="utf-8")
-    monkeypatch.setattr(holdout, "HOLDOUT_DIR", no_seal / "holdout")
-    cases = [silver_case("A", 1, "câu A"), silver_case("B", 2, "câu B")]
-    path = no_seal / "cases.jsonl"
-    path.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
+def test_dev_silver_never_reads_the_sealed_id_file(dev_ids, monkeypatch, capsys):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("--dev-silver must not touch the sealed-ID file")
+
+    monkeypatch.setattr(sample, "holdout_exists", forbidden)
+    monkeypatch.setattr(sample, "load_ids", forbidden)
+    monkeypatch.setattr(holdout, "sealed_ids_for", forbidden, raising=False)
+    authored = dict(silver_case("B", None, "câu B"), question_origin="authored")
+    path = write_cases(dev_ids / "cases.jsonl", [silver_case("A", 1, "câu A"), authored])
+    app = FakeApp({"câu A": answer(2e9), "câu B": answer(2e9)})
+    monkeypatch.setattr(holdout, "build_application", lambda configuration, *, cache_dir, tpm: (app, None))
+    assert holdout.main(["--dev-silver", str(path)]) == 0
+    assert printed_summary(capsys.readouterr().out)["silver_overall"]["correct"] == 2
+
+
+def test_dev_silver_scores_and_writes_nothing(dev_ids, monkeypatch, capsys):
+    monkeypatch.setattr(holdout, "HOLDOUT_DIR", dev_ids / "holdout")
+    path = write_cases(dev_ids / "cases.jsonl", [silver_case("A", 1, "câu A"), silver_case("B", 2, "câu B")])
     app = FakeApp({"câu A": answer(2e9), "câu B": answer(3e9)})
     monkeypatch.setattr(holdout, "build_application", lambda configuration, *, cache_dir, tpm: (app, None))
     assert holdout.main(["--dev-silver", str(path)]) == 0
     summary = printed_summary(capsys.readouterr().out)
     assert summary["silver_overall"]["correct"] == 1 and summary["silver_overall"]["verified_wrong"] == 1
-    assert not (no_seal / "holdout").exists()
+    assert not (dev_ids / "holdout").exists()
 
 
 class MemoApp:

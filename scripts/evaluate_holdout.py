@@ -59,7 +59,7 @@ if str(REPO_ROOT) not in sys.path:
 from scripts import compute_holdout_answers as label_tool  # label side: imports nothing from src/
 from scripts.evaluate_silver import score_case, summarize as silver_summary
 from scripts.run_layer3_coverage import DEFAULT_TPM_BUDGET, PacedProvider, answer_layer, ask_with_retry, describe
-from scripts.sample_holdout import SealedIdsMissing, question_shape, seal_hash, sealed_ids_for
+from scripts.sample_holdout import load_development_ids, question_shape, seal_hash
 from src.application.models import ErrorCategory, FinRAGResponse, ResponseStatus
 from src.application.service import FinRAGApplication
 from src.financial.program.llm_planner import DEFAULT_PLANNER_MAX_TOKENS, LLMPlanner
@@ -684,8 +684,29 @@ def run(context: Preflight, tpm: int) -> int:
 # --- Development check on silver ----------------------------------------------------------
 
 
+def check_development_provenance(cases: Sequence[Dict[str, Any]]) -> None:
+    """Every case is a frozen development question, or an authored case with no ViFinQA ID.
+
+    Membership is read from the hash-checked .codex/development_question_ids.json only, so
+    this check never opens the sealed-ID file (review finding 4).
+    """
+    development = load_development_ids()
+    if not development:
+        raise Refusal("the frozen development IDs (.codex/development_question_ids.json) are missing or fail their hash")
+    unmarked = sum(c.get("source_question_id") is None and c.get("question_origin") != "authored" for c in cases)
+    if unmarked:
+        raise Refusal(f"{unmarked} case(s) have no question ID and are not marked question_origin 'authored'")
+    outside = sum(
+        c.get("source_question_id") is not None
+        and not (isinstance(c["source_question_id"], int) and c["source_question_id"] in development)
+        for c in cases
+    )
+    if outside:
+        raise Refusal(f"{outside} case(s) are not frozen development questions")
+
+
 def run_dev_silver(path: Path, configuration: str, tpm: int) -> int:
-    """Score silver v2 through the same code path. Refuses sealed questions; writes nothing."""
+    """Score silver v2 through the same code path. Refuses any non-development question; writes nothing."""
     try:
         if HOLDOUT_DIR.resolve() in path.resolve().parents:
             raise Refusal("--dev-silver never reads files under data/processed/holdout/")
@@ -694,13 +715,7 @@ def run_dev_silver(path: Path, configuration: str, tpm: int) -> int:
         cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
         if any(case.get("split") == label_tool.SPLIT for case in cases):
             raise Refusal("--dev-silver refuses holdout labels")
-        ids = [int(case["source_question_id"]) for case in cases if case.get("source_question_id") is not None]
-        try:
-            sealed = sealed_ids_for(ids)
-        except SealedIdsMissing:
-            raise Refusal("without the sealed-ID file, every question must be a frozen development ID") from None
-        if sealed:
-            raise Refusal(f"{len(sealed)} of these questions are sealed")
+        check_development_provenance(cases)
     except Refusal as error:
         print(f"REFUSED: {error}", file=sys.stderr)
         return 2
