@@ -10,6 +10,7 @@ silver v2 (development data).
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -405,6 +406,39 @@ def test_refuses_an_output_file_that_git_tracks(fake, capsys):
 def test_refuses_when_the_sealed_id_file_is_tracked(fake, capsys):
     track_at_the_freeze(fake, fake.holdout_dir / "holdout_v1_ids.json")
     assert "tracked" in refused(fake, capsys)
+
+
+def test_refuses_an_output_path_given_through_a_detour(fake, monkeypatch, capsys):
+    # Codex round 2: every output and lock path is checked as given, not only as resolved.
+    detour = fake.holdout_dir / ".." / fake.holdout_dir.name / "holdout_v1_run_log.jsonl"
+    monkeypatch.setattr(holdout, "RUN_LOG_PATH", detour)
+    assert "canonical" in refused(fake, capsys)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows junctions require Windows")
+def test_refuses_an_output_folder_that_is_a_junction(fake, capsys):
+    outside = fake.repo / "docs" / "cache"
+    outside.mkdir()
+    created = subprocess.run(["cmd", "/c", "mklink", "/J", str(fake.holdout_dir / "llm_cache"), str(outside)],
+                             capture_output=True, text=True)
+    if created.returncode != 0:
+        pytest.skip("Windows junction creation unavailable: " + created.stderr.strip())
+    assert fake.run("--configuration", "layer3-off") == 2
+    assert "junction" in capsys.readouterr().err
+    assert list(outside.iterdir()) == [] and not (fake.holdout_dir / "holdout_v1_run.lock").exists()
+
+
+def test_refuses_an_output_file_that_is_a_symlink(fake, capsys):
+    target = fake.repo / "docs" / "results.md"
+    target.write_text("tracked place", encoding="utf-8")
+    link = fake.holdout_dir / "holdout_v1_results_layer3-off.jsonl"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+    assert fake.run("--configuration", "layer3-off") == 2
+    capsys.readouterr()
+    assert target.read_text(encoding="utf-8") == "tracked place" and link.is_symlink()
 
 
 def test_refuses_outputs_that_git_would_track(fake, monkeypatch, capsys):

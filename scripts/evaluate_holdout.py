@@ -16,7 +16,9 @@ with exit code 2 and nothing left behind, unless every condition below holds:
   label per measured question and no label for an excluded one, each with the
   question's exact text, and every label recomputes unchanged with
   scripts/compute_holdout_answers.py (which imports nothing from src/);
-- git tracks no file under data/processed/holdout/ and ignores every output path;
+- every output and lock path is canonical (no symbolic link or junction in it or in a
+  parent below the repository root, no '..' detour), git tracks no file under
+  data/processed/holdout/, and git ignores every output path;
 - no other invocation holds the run lock (data/processed/holdout/holdout_v1_run.lock,
   created with O_EXCL before the run state is read and removed when the invocation ends;
   a lock left by a run that died stays until the owner removes it);
@@ -144,6 +146,7 @@ class RunLock:
     def acquire(self) -> None:
         if not self.path.parent.is_dir():
             raise Refusal("data/processed/holdout/ does not exist")
+        guard_output(self.path)
         try:
             descriptor = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
@@ -435,8 +438,19 @@ def summary_path(configuration: str) -> Path:
     return HOLDOUT_DIR / f"holdout_v1_summary_{configuration}.json"
 
 
+def guard_output(path: Path) -> None:
+    """The output path is canonical: no symbolic link or junction in it or below the repository root,
+    no detour (Codex review round 2). Checked in the preflight and again right before each write."""
+    problem = label_tool.canonical_problem(path, GIT_CWD)
+    if problem:
+        raise Refusal(f"{path.name} may not be written: {problem}")
+
+
 def check_outputs_protected(configuration: str) -> None:
-    """No file under the holdout folder is tracked, and git ignores every output path (index-aware)."""
+    """Every output path is canonical, no file under the holdout folder is tracked, and git
+    ignores every output path (index-aware)."""
+    for path in output_paths(configuration):
+        guard_output(path)
     listed = git("ls-files", "-z", "--", str(HOLDOUT_DIR))
     tracked = [p for p in listed.stdout.split("\0") if p]
     if listed.returncode != 0 or tracked:
@@ -655,6 +669,7 @@ def llm_summary(results: Sequence[Dict[str, Any]], state: Optional[Dict[str, Any
 
 
 def append_log(entry: Dict[str, Any]) -> None:
+    guard_output(RUN_LOG_PATH)
     RUN_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     with open(RUN_LOG_PATH, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -753,6 +768,8 @@ def run(context: Preflight, tpm: int) -> int:
             summary["comparison"] = compare(off, on)
         keep_previous(results_path(configuration))
         keep_previous(summary_path(configuration))
+        guard_output(results_path(configuration))
+        guard_output(summary_path(configuration))
         results_path(configuration).write_text(
             "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8"
         )

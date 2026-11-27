@@ -13,7 +13,8 @@ other way.
 Stdout gets counts only, because the labels hold sealed question text. Findings per
 label go to a report file (<labels>.check.json) that only the labeller reads. The report,
 and the labels file under --write, may only be written inside data/processed/holdout/ on a
-path git ignores and does not track, never on top of an input file. --write also needs
+path git ignores and does not track, never on top of an input file, and only at a canonical
+path (no symbolic link, junction or '..' detour; written at the resolved path). --write also needs
 the seal doc to record the code freeze commit and to hold exactly one "Labels file
 SHA-256" row reading "not recorded yet". An unexpected error is printed by its type only.
 Label format and procedure: docs/holdout_v1_labels.md.
@@ -36,6 +37,7 @@ import math
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import unicodedata
@@ -55,6 +57,7 @@ SEAL_DOC_PATH = REPO_ROOT / "docs" / "holdout_v1_seal.md"
 GIT_CWD = REPO_ROOT
 OCR_PREFIX = "data/external/ViFinQA/financial_statements/"
 UNRECORDED = "not recorded yet"
+REPARSE_POINT = 0x400  # FILE_ATTRIBUTE_REPARSE_POINT: Windows symbolic links and junctions
 
 SPLIT = "holdout_v1"
 LABEL_ORIGIN = "pre-run"
@@ -1005,12 +1008,46 @@ def _git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=GIT_CWD, capture_output=True, text=True, encoding="utf-8")
 
 
+def is_link(path: Path) -> bool:
+    """A symbolic link, or on Windows any reparse point (symbolic link or junction)."""
+    try:
+        info = os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & REPARSE_POINT)
+
+
+def canonical_problem(path: Path, root: Path) -> Optional[str]:
+    """Why `path` is not its own canonical form; None when it is (Codex review round 2).
+
+    Writing through a link or a detour lands somewhere the checks did not look at: a
+    tracked symbolic link docs/x.check.json pointing into the holdout folder would be
+    replaced by a regular file holding sealed content. So the path as given must equal its
+    resolved form (case aside on Windows), and no part of it below `root` may be a symbolic
+    link or junction.
+    """
+    given, resolved = Path(path).absolute(), Path(path).resolve()
+    if os.path.normcase(str(given)) != os.path.normcase(str(resolved)):
+        return "it is not written in its canonical form: a link, a junction or '..' leads elsewhere"
+    top = Path(root).resolve()
+    for part in (resolved, *resolved.parents):
+        if part == top or top not in part.parents:
+            break
+        if is_link(part):
+            return f"{part.name} is a symbolic link or junction"
+    return None
+
+
 def protected_output_problem(path: Path, inputs: Iterable[Path]) -> Optional[str]:
     """Why sealed per-question content may not be written to `path`; None when it may.
 
-    The path must resolve inside data/processed/holdout/, must not be one of the inputs,
-    must not be tracked by git, and git must ignore it (index-aware).
+    The path must be canonical (no link, junction or detour), resolve inside
+    data/processed/holdout/, not be one of the inputs, not be tracked by git, and be
+    ignored by git (index-aware).
     """
+    problem = canonical_problem(path, GIT_CWD)
+    if problem:
+        return problem
     target = path.resolve()
     if HOLDOUT_DIR.resolve() not in target.parents:
         return "it is not inside data/processed/holdout/"
@@ -1065,6 +1102,10 @@ def check_file(labels: List[Dict[str, Any]], source_root: Optional[Path]) -> Tup
 
 
 def write_atomic(path: Path, text: str) -> None:
+    """Write through a temporary file next to `path`, which must still be canonical at write time."""
+    problem = canonical_problem(path, GIT_CWD)
+    if problem:
+        raise LabelError("unsafe_output", f"refusing to write {path.name}: {problem}")
     temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, path)
@@ -1092,6 +1133,7 @@ def _run(args: argparse.Namespace) -> int:
         return 2
     report_path = args.report or args.labels.with_name(args.labels.stem + REPORT_SUFFIX)
     inputs = [args.labels, args.seal_doc, HOLDOUT_DIR / SEALED_IDS_NAME]
+    labels_path = args.labels.resolve()
     # Everything this script writes holds sealed per-question content, so it may only land in
     # the gitignored holdout folder and never on top of an input (review finding, 2026-11-27).
     problem = protected_output_problem(report_path, inputs)
@@ -1123,6 +1165,7 @@ def _run(args: argparse.Namespace) -> int:
             for c in checks
         ],
     }
+    report_path = report_path.resolve()  # the canonical path that was checked
     report_path.parent.mkdir(parents=True, exist_ok=True)
     write_atomic(report_path, json.dumps(report, ensure_ascii=False, indent=1))
 
@@ -1133,7 +1176,7 @@ def _run(args: argparse.Namespace) -> int:
         else:
             text = "".join(json.dumps(filled_label(label, check), ensure_ascii=False) + "\n"
                            for label, check in zip(labels, checks))
-            write_atomic(args.labels, text)
+            write_atomic(labels_path, text)
             wrote = True
     summary = dict(sorted(counts.items()))
     summary["written"] = wrote

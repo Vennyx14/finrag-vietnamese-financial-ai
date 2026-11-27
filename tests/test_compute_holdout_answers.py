@@ -6,6 +6,7 @@ question, sealed ID or label file is read.
 
 from decimal import Decimal, localcontext
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -722,6 +723,61 @@ def test_report_that_git_would_not_ignore_is_refused(protected, capsys):
     (protected.repo / ".gitignore").write_text("data/external/**\n", encoding="utf-8")
     write_labels(protected.labels, [identity_label(794)])
     assert "ignore" in refused_cli(protected, capsys)
+
+
+def make_symlink(link, target):
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symlinks unavailable")
+
+
+def make_junction(link, target):
+    created = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True)
+    if created.returncode != 0:
+        pytest.skip("Windows junction creation unavailable: " + created.stderr.strip())
+
+
+def test_report_given_with_a_dotdot_detour_inside_the_folder_is_refused(protected, capsys):
+    # Codex round 2: the check must apply to the path as given, not only to its resolved form.
+    write_labels(protected.labels, [identity_label(801)])
+    (protected.holdout / "sub").mkdir()
+    detour = protected.holdout / "sub" / ".." / "x.check.json"
+    assert "canonical" in refused_cli(protected, capsys, "--report", str(detour))
+    assert not (protected.holdout / "x.check.json").exists()
+
+
+def test_report_through_a_tracked_symlink_is_refused(protected, capsys):
+    write_labels(protected.labels, [identity_label(802)])
+    link = protected.repo / "docs" / "review.check.json"
+    make_symlink(link, protected.holdout / "x.check.json")
+    subprocess.run(["git", "add", str(link)], cwd=protected.repo, check=True)
+    refused_cli(protected, capsys, "--report", str(link))
+    assert link.is_symlink() and not (protected.holdout / "x.check.json").exists()
+    assert sorted(p.name for p in (protected.repo / "docs").iterdir()) == ["holdout_v1_seal.md", "review.check.json"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows junctions require Windows")
+def test_report_inside_a_junction_is_refused(protected, capsys):
+    write_labels(protected.labels, [identity_label(803)])
+    linked = protected.repo / "docs" / "linked"
+    make_junction(linked, protected.holdout)
+    assert "canonical" in refused_cli(protected, capsys, "--report", str(linked / "x.check.json"))
+    assert not (protected.holdout / "x.check.json").exists()
+
+
+def test_write_refuses_labels_given_through_a_detour(protected, capsys):
+    write_labels(protected.labels, [identity_label(804)])
+    (protected.holdout / "sub").mkdir()
+    detour = protected.holdout / "sub" / ".." / protected.labels.name
+    before = protected.labels.read_text(encoding="utf-8")
+    refused_cli(protected, capsys, "--write", "--report", str(protected.holdout / "x.check.json"), labels=detour)
+    assert protected.labels.read_text(encoding="utf-8") == before
+
+
+def test_canonical_paths_pass_and_links_are_named(protected, tmp_path):
+    assert calc.canonical_problem(protected.holdout / "x.check.json", protected.repo) is None
+    assert "canonical" in calc.canonical_problem(protected.holdout / "a" / ".." / "x.check.json", protected.repo)
 
 
 def test_write_needs_labels_inside_the_protected_folder(protected, capsys):
