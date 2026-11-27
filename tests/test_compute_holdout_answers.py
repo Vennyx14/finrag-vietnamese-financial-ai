@@ -14,6 +14,7 @@ import pytest
 
 import scripts.compute_holdout_answers as calc
 from tests.holdout_fakes import (
+    SOURCE_PATH,
     constant,
     identity_label,
     operand,
@@ -736,6 +737,60 @@ def test_write_waits_for_the_code_freeze_record(protected, capsys):
     write_labels(protected.labels, [identity_label(786)])
     protected.write_seal(commit="not recorded yet")
     assert "freeze" in refused_cli(protected, capsys, "--write")
+
+
+# --- File errors never print a path (review finding 6) ----------------------------------------
+
+
+def corrupt_report_file(root):
+    path = root / SOURCE_PATH
+    path.write_bytes(path.read_bytes() + b"\n===== PAGE 9 =====\n\xff\xfe\xfa bad bytes")
+    return path
+
+
+def test_an_undecodable_source_page_is_an_error_code(root):
+    corrupt_report_file(root)
+    check = calc.check_label(identity_label(196), root)
+    assert "source_unreadable" in codes(check)
+    assert "UnicodeDecodeError" in " ".join(message for _, message in check.errors)
+
+
+def test_a_permission_error_on_a_source_page_is_an_error_code(root, monkeypatch):
+    def denied(path, page):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(calc, "page_text", denied)
+    assert "source_unreadable" in codes(calc.check_label(identity_label(197), root))
+
+
+def test_an_unexpected_failure_inside_a_label_is_an_error_code(root, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("AAA 2024 detail")
+
+    monkeypatch.setattr(calc, "run_program", broken)
+    check = calc.check_label(identity_label(198), root)
+    assert codes(check) == {"internal_error"}
+
+
+def test_the_command_line_shows_no_path_when_a_source_cannot_be_read(protected, capsys):
+    corrupt_report_file(protected.repo)
+    write_labels(protected.labels, [identity_label(799)])
+    assert protected.run() == 1
+    captured = capsys.readouterr()
+    assert "financial_statements" not in captured.out + captured.err
+    assert json.loads(captured.out.splitlines()[0])["error:source_unreadable"] == 1
+
+
+def test_the_command_line_reports_an_unreadable_labels_file_by_type(protected, monkeypatch, capsys):
+    write_labels(protected.labels, [identity_label(800)])
+
+    def denied(path):
+        raise PermissionError(13, "Permission denied", "AAA/2024/secret")
+
+    monkeypatch.setattr(calc, "load_labels", denied)
+    assert protected.run() == 2
+    captured = capsys.readouterr()
+    assert "PermissionError" in captured.err and "AAA" not in captured.out + captured.err
 
 
 def test_seal_records_need_exactly_one_filled_row():

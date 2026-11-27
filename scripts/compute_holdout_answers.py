@@ -313,13 +313,17 @@ def check_source(operand: Dict[str, Any], source_root: Path, check: LabelCheck) 
     """Re-read the cited cell and compare it with what the label says was printed there."""
     name = operand.get("name")
     path = source_root / operand["source_path"]
-    if not path.is_file():
-        check.error("source_missing", f"operand {name}: {operand['source_path']} does not exist")
-        return
     try:
+        if not path.is_file():
+            check.error("source_missing", f"operand {name}: {operand['source_path']} does not exist")
+            return
         body = page_text(path, operand["page"])
     except LabelError as error:
         check.error(error.code, f"operand {name}: {error}")
+        return
+    except (OSError, UnicodeError) as error:
+        # The message names the report (ticker and year), so it goes to the protected report only.
+        check.error("source_unreadable", f"operand {name}: {operand['source_path']} cannot be read ({type(error).__name__})")
         return
     printed = operand["printed_value"]
     if operand.get("table") is None:
@@ -350,7 +354,7 @@ def check_source(operand: Dict[str, Any], source_root: Path, check: LabelCheck) 
     previous = ""
     try:
         previous = page_text(path, operand["page"] - 1)
-    except LabelError:
+    except (LabelError, OSError, UnicodeError):
         pass
     nearby = normalize_unit_text(TAG.sub(" ", html.unescape(previous + " " + body)))
     if unit_key.split("/")[0] not in nearby:
@@ -665,7 +669,25 @@ def _tolerance_problem(tolerance: Any) -> Optional[str]:
 
 
 def check_label(label: Dict[str, Any], source_root: Optional[Path] = REPO_ROOT) -> LabelCheck:
-    """Validate one label and compute its gold fields. source_root None skips the page re-read."""
+    """Validate one label and compute its gold fields. source_root None skips the page re-read.
+
+    Any unexpected failure becomes the error code internal_error, with its detail in the
+    message, which only the protected report holds: a traceback would print a sealed label's
+    report path or values on the console (review finding 6).
+    """
+    try:
+        return _check_label(label, source_root)
+    except Exception as error:  # noqa: BLE001 - see the docstring
+        check = LabelCheck(case_id=str(label.get("case_id")) if isinstance(label, dict) else "?")
+        check.error("internal_error", f"{type(error).__name__}: {error}")
+        return check
+
+
+def _check_label(label: Dict[str, Any], source_root: Optional[Path]) -> LabelCheck:
+    if not isinstance(label, dict):
+        check = LabelCheck(case_id="?")
+        check.error("bad_label", "a label must be a JSON object")
+        return check
     qid = label.get("source_question_id")
     check = LabelCheck(case_id=str(label.get("case_id")))
     if not isinstance(qid, int) or isinstance(qid, bool) or label.get("case_id") != case_id_for(qid if isinstance(qid, int) else 0):
@@ -1021,7 +1043,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--seal-doc", type=Path, default=SEAL_DOC_PATH)
     parser.add_argument("--source-root", type=Path, default=REPO_ROOT, help="folder that holds data/external/ViFinQA")
     args = parser.parse_args(argv)
+    try:
+        return _run(args)
+    except Exception as error:  # noqa: BLE001 - a traceback could print a sealed report's path or a label value
+        print(f"ERROR: stopped on an unexpected {type(error).__name__}; its message is not shown because it could "
+              "name a sealed question's report.", file=sys.stderr)
+        return 2
 
+
+def _run(args: argparse.Namespace) -> int:
     if not args.labels.is_file():
         print(f"ERROR: labels file not found: {args.labels}", file=sys.stderr)
         return 2

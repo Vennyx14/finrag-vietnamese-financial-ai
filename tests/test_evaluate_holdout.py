@@ -414,6 +414,36 @@ def test_refuses_outputs_that_git_would_track(fake, monkeypatch, capsys):
     assert not outputs.exists()
 
 
+def test_an_unexpected_preflight_failure_is_reported_by_type_only(fake, monkeypatch, capsys):
+    def denied(ids):
+        raise PermissionError(13, "Permission denied", "data/external/ViFinQA/financial_statements/AAA/2024/x.txt")
+
+    monkeypatch.setattr(holdout, "load_questions", denied)
+    err = refused(fake, capsys)
+    assert "PermissionError" in err and "AAA" not in err and "financial_statements" not in err
+
+
+def test_a_failure_while_scoring_prints_its_type_only(fake, monkeypatch, capsys):
+    def broken(results, meta, llm):
+        raise RuntimeError("detail about AAA 2024")
+
+    monkeypatch.setattr(holdout, "summarize", broken)
+    assert fake.run("--configuration", "layer3-off") == 1
+    captured = capsys.readouterr()
+    assert "RuntimeError" in captured.err and "AAA" not in captured.out + captured.err
+    log = [json.loads(line) for line in (fake.holdout_dir / "holdout_v1_run_log.jsonl").read_text().splitlines()]
+    assert [e["event"] for e in log] == ["started", "aborted"]
+    assert not (fake.holdout_dir / "holdout_v1_run.lock").exists()
+
+
+def test_an_unreadable_label_source_refuses_by_error_code(fake, capsys):
+    source = fake.repo / "data" / "external" / "ViFinQA" / "financial_statements" / "AAA" / "2024"
+    ocr = next(source.rglob("*_extracted.txt"))
+    ocr.write_bytes(ocr.read_bytes() + b"\n===== PAGE 9 =====\n\xff\xfe bad bytes")
+    err = refused(fake, capsys)
+    assert "source_unreadable" in err and "financial_statements" not in err
+
+
 # --- The run: aggregate output only ---------------------------------------------------------
 
 

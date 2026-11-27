@@ -707,33 +707,39 @@ def run(context: Preflight, tpm: int) -> int:
         print(f"ABORTED before scoring ({stop}); no score was computed. Run the same command again; "
               "replies already received are cached.", file=sys.stderr)
         return 1
-    meta = {
-        "configuration": configuration,
-        "started_at": started_at,
-        "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "head": context.head,
-        "freeze_tag": FREEZE_TAG,
-        "freeze_commit": context.freeze_commit,
-        "labels_sha256": context.labels_sha256,
-        "facts_sha256": context.facts_sha256,
-        "sealed_ids_sha256": SEALED_IDS_SHA256,
-        "excluded_questions": len(EXCLUDED_SEALED_IDS),
-        "owner_approved_rerun": context.rerun_note,
-        "python": platform.python_version(),
-    }
-    summary = summarize(results, meta, llm_summary(results, state))
-    previous = other_results(configuration, context)
-    if previous is None:
-        summary["comparison"] = None
-    else:
-        off, on = (results, previous) if configuration == "layer3-off" else (previous, results)
-        summary["comparison"] = compare(off, on)
-    keep_previous(results_path(configuration))
-    keep_previous(summary_path(configuration))
-    results_path(configuration).write_text(
-        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8"
-    )
-    summary_path(configuration).write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    try:
+        meta = {
+            "configuration": configuration,
+            "started_at": started_at,
+            "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "head": context.head,
+            "freeze_tag": FREEZE_TAG,
+            "freeze_commit": context.freeze_commit,
+            "labels_sha256": context.labels_sha256,
+            "facts_sha256": context.facts_sha256,
+            "sealed_ids_sha256": SEALED_IDS_SHA256,
+            "excluded_questions": len(EXCLUDED_SEALED_IDS),
+            "owner_approved_rerun": context.rerun_note,
+            "python": platform.python_version(),
+        }
+        summary = summarize(results, meta, llm_summary(results, state))
+        previous = other_results(configuration, context)
+        if previous is None:
+            summary["comparison"] = None
+        else:
+            off, on = (results, previous) if configuration == "layer3-off" else (previous, results)
+            summary["comparison"] = compare(off, on)
+        keep_previous(results_path(configuration))
+        keep_previous(summary_path(configuration))
+        results_path(configuration).write_text(
+            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8"
+        )
+        summary_path(configuration).write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception as error:  # noqa: BLE001 - nothing was printed, and its message could name a report
+        append_log(log_entry("aborted", context, stop=type(error).__name__))
+        print(f"ABORTED while scoring ({type(error).__name__}); no score was shown. If result files were already "
+              "written, a new run needs --owner-approved-rerun.", file=sys.stderr)
+        return 1
     append_log(log_entry("completed", context))
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     print("Row for the evaluation log in docs/holdout_v1_seal.md:")
@@ -815,6 +821,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         context = preflight(args.configuration, args.owner_approved_rerun)
     except Refusal as error:
         print(f"REFUSED: {error}. Nothing was run or written.", file=sys.stderr)
+        return 2
+    except Exception as error:  # noqa: BLE001 - its message could name a sealed question's report
+        print(f"REFUSED: the preflight stopped on an unexpected {type(error).__name__}; its message is not shown. "
+              "Nothing was run or written.", file=sys.stderr)
         return 2
     try:
         print(f"Preflight passed: {len(context.labels)} labelled questions, code at {FREEZE_TAG} "
