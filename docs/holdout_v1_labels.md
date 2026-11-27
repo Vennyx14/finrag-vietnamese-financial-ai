@@ -9,13 +9,13 @@ This document defines the labels for the one-time measurement on the sealed hold
 
 ## 1. Rules that never bend
 
-1. **Order.** The code is frozen first (tag `p5-freeze`), then the labels are made, then the system runs. No label is made or changed after a run has started (seal rule 3).
+1. **Order.** The code is frozen first (tag `p5-freeze`), then the labels are made, then the system runs (owner decision 2026-11-27). `scripts/compute_holdout_answers.py --write` refuses until the seal doc records the code freeze commit. No label is made or changed after a run has started (seal rule 3).
 2. **Only the labeller reads sealed questions.** The labeller reads the question text, because labelling needs it. Nobody else does: not the coordinator, not a reviewer, not another worker.
 3. **No FinRAG code and no FinRAG data on sealed questions.** The labeller never runs `app.ask`, the coverage or layer-3 runners, `scripts/evaluate_holdout.py`, the `finrag-diagnose` trace script, or any other answering code on a sealed question, and never reads `data/processed/financial_facts.parquet`, `tables.jsonl`, coverage CSVs or LLM caches to find an operand. Operands come from the raw OCR text (`data/external/ViFinQA/financial_statements/...`) through `.claude/skills/finrag-source-reading/scripts/show_source.py`; answers come from `scripts/compute_holdout_answers.py`. Neither imports anything from `src/`.
 4. **A different model family from the planner.** The layer-3 planner is Groq `openai/gpt-oss-120b`. The labeller is a Claude model (AGENTS.md section 7: labels made by the planner's model family are not independent of it). The labeller's model ID goes into `labeler`.
-5. **Nothing per question leaves `data/processed/holdout/`.** Question text, question IDs together with a label or an outcome, and label values are never written into tracked files, task files, commit messages, chat reports or the ledger. Reports to the coordinator hold counts only. The calculator prints counts only; its per-label report stays next to the labels.
+5. **Nothing per question leaves `data/processed/holdout/`.** Question text, question IDs together with a label or an outcome, and label values are never written into tracked files, task files, commit messages, chat reports or the ledger. Reports to the coordinator hold counts only. The calculator prints counts only. It writes its per-label report, and the labels under `--write`, only inside `data/processed/holdout/`, on a path git ignores and does not track, and never on top of an input file; the report name ends with `.check.json`. The scorer refuses to run if git tracks any file in that folder. Both scripts print an unexpected error by its type only, because its message could name a sealed question's report.
 6. **Exposure is logged.** If sealed text or a label reaches anyone else, add a row to the exposure log in `docs/holdout_v1_seal.md` (date, IDs, what happened); the owner decides whether those questions are excluded, as for questions 3 and 5.
-7. **No code changes between the freeze and the run.** Only Markdown files may be committed after `p5-freeze` (the seal doc's records and logs, task files). `scripts/evaluate_holdout.py` refuses to run if any other file differs from the tag.
+7. **No code changes between the freeze and the run** (owner decision 2026-11-27). Only Markdown files may be committed after `p5-freeze` (the seal doc's records and logs, task files). `scripts/evaluate_holdout.py` refuses to run if any other file differs from the tag.
 
 ## 2. Files
 
@@ -26,6 +26,7 @@ This document defines the labels for the one-time measurement on the sealed hold
 | `data/processed/holdout/holdout_v1_labels.check.json` | The calculator's findings per label. Labeller only. | No |
 | `data/processed/holdout/holdout_v1_labelling_ledger.jsonl` | Labelling progress per batch, counts only (section 5.2). | No |
 | `data/processed/holdout/holdout_v1_run_log.jsonl` | Every run of the scorer: started, aborted or completed. | No |
+| `data/processed/holdout/holdout_v1_run.lock` | Held by a running scorer: created with O_EXCL before the run state is read, removed when the invocation ends. A lock left by a run that died stays until the owner removes it. | No |
 | `data/processed/holdout/holdout_v1_results_<configuration>.jsonl` | Per-question results of a run, for an error analysis the owner may authorise later. Nothing prints them. | No |
 | `data/processed/holdout/holdout_v1_summary_<configuration>.json` | The aggregate scores of a run (the same JSON the run prints). | No |
 | `data/processed/holdout/llm_cache/` | LLM replies of the layer-3-on run. Kept apart from the development cache because a cache entry stores the question text (plan step P2.4). | No |
@@ -72,7 +73,7 @@ Fields marked **computed** are filled by `compute_holdout_answers.py --write`. T
 | `OUT_OF_SCOPE` | Forecast, advice, opinion, valuation or a hypothetical. | No | `REFUSE_UNSUPPORTED` |
 | `UNDERSPECIFIED` | A needed element (company, period) is missing and no owner default supplies it. | No | `REFUSE_AMBIGUOUS` |
 
-A label without a gold value carries no `operands`, `program`, `gold_value`, `alternatives` or `accepted_answer_labels`.
+A label without a gold value carries no `operands`, `program`, `gold_value`, `alternatives`, `answer_label_spellings` or `accepted_answers`.
 
 ### 3.3 Labels with a gold value
 
@@ -82,7 +83,7 @@ A label without a gold value carries no `operands`, `program`, `gold_value`, `al
 | `program` | The steps that compute the answer from the operands (section 3.5). The last step is the answer. |
 | `alternative_programs` | `AMBIGUOUS` only: `{name: [steps]}`, one program per other defensible reading. Any listed value is accepted. |
 | `gold_unit` | The unit the question asks for; if it asks for none, the natural one (section 3.6). |
-| `accepted_answer_labels` | Required when the last step is `argmax` or `argmin`: the winner and its other spellings, for example `["2024", "năm 2024", "cuối năm 2024"]` or `["FPT"]`. |
+| `answer_label_spellings` | Required when the last step is `argmax` or `argmin`: for the winner of every reading, the list of its accepted spellings, itself included, for example `{"2024": ["2024", "năm 2024", "cuối năm 2024"]}` or `{"FPT": ["FPT"]}`. |
 | `evidence_confidence` | `HAI_NGUON` (every operand confirmed by an independent check) or `MOT_NGUON` (at least one rests on a single reading). |
 | `cross_check` | Which independent check confirmed each operand (section 5.3, check 7). |
 | `numeric_tolerance` | **Computed** when absent: `{"rel_tol": 1e-9, "abs_tol": 1e-9}` (section 3.7). |
@@ -92,6 +93,7 @@ A label without a gold value carries no `operands`, `program`, `gold_value`, `al
 | `gold_value` | **Computed**: the same as a number. |
 | `alternatives` | **Computed**: `{name: exact string}` from `alternative_programs`; `{}` otherwise. |
 | `gold_answer_label` | **Computed**: the winner of a final `argmax` or `argmin`. |
+| `accepted_answers` | **Computed** for an `argmax` or `argmin` answer: one `{"reading", "value_exact", "labels"}` per reading (`gold` and each alternative), each value with the spellings of its own winner. Every reading must end in `argmax` or `argmin`, or none may. |
 
 The labeller may write a value by hand (`gold_value` or `gold_value_exact`) before running the calculator as a sanity check. The calculator reports it as `exact`, `within_tolerance`, `rounded` (within 0.5%, a warning) or `mismatch` (an error that blocks `--write`); `--write` then stores the computed value.
 
@@ -186,10 +188,10 @@ The headline is the **verified-wrong rate**: `WRONG_ANSWER` + `OVER_ANSWER` amon
 
 Two rules are stricter than the silver scorer, and both can only turn a `CORRECT` into a `WRONG_ANSWER`:
 
-- **Named winner.** When a label has `accepted_answer_labels`, a matching number is correct only if the answer also names one of those labels (case and spacing ignored). The silver scorer compares numbers only, so it could not see a wrong year attached to the right amount (`docs/benchmark_corrections.md`, SV1_0822).
+- **Named winner** (owner decision 2026-11-27). When a label has `accepted_answers`, an answer is correct only if its number and the company or year it names match the same reading (names compared ignoring case and spacing): with readings (A, 100) and (B, 90), the answer (A, 90) is wrong. The silver scorer compares numbers only, so it could not see a wrong year attached to the right amount (`docs/benchmark_corrections.md`, SV1_0822).
 - **An answer with no number** is wrong (the silver scorer would stop with an error).
 
-Labels marked `uncertain` count like any other label; the summary reports the same scores for certain and uncertain labels separately, so the owner can see how many verified-wrong answers rest on an uncertain label.
+Labels marked `uncertain` count in the gate like any other label (owner decision 2026-11-27); the summary also reports the same scores for certain and uncertain labels separately, so the owner can see how many verified-wrong answers rest on an uncertain label.
 
 The gate verdict follows the owner's P5.1 decision of 2026-11-19, pooled over every answered question of a configuration:
 
@@ -199,13 +201,13 @@ The gate verdict follows the owner's P5.1 decision of 2026-11-19, pooled over ev
 | `FAIL_SAMPLE_SIZE_ONLY` | No verified-wrong answer, but too few answered questions for the bound to reach 5%. Under P5.1 the layer may stay on, labelled "thử nghiệm", and the thesis says the gate is not proven. |
 | `FAIL` | At least one verified-wrong answer: under P5.1 the layer is not enabled, even where the Wilson bound alone would be within 5% (the summary shows that bound too). |
 
-Each configuration gets its own verdict. The layer-3-on run also reports, when the layer-3-off run has completed on the same labels and code, the other two M4 gate conditions as counts: whether safe coverage rises, and how many questions correct with layer 3 off are not correct with it on. Which verdict decides which layer is the owner's decision at P5.6.
+Each configuration gets its own verdict, and the summary names the layers it decides (owner decision 2026-11-27): the layer-3-off verdict decides layers 0-2 (base path and template planner); the layer-3-on verdict decides layer 3, read together with `comparison`, the other two M4 gate conditions as counts (whether safe coverage rises, and how many questions correct with layer 3 off are not correct with it on), which the second of the two runs reports once both have completed on the same labels and code. The owner applies the verdicts at P5.6.
 
 ## 5. Labelling procedure (stage B)
 
 ### 5.1 Before the first label
 
-- This branch is merged into `main`. The coordinator has created the tag `p5-freeze` on the merged commit and recorded in `docs/holdout_v1_seal.md` (section "P5 records", one Markdown-only commit): the full commit hash of the tag as `Code freeze commit`, and the SHA-256 of `data/processed/financial_facts.parquet` as `Facts parquet SHA-256`, after making sure the main checkout's parquet is the one the frozen code builds.
+- This branch is merged into `main`. The coordinator has created the tag `p5-freeze` on the merged commit and recorded in `docs/holdout_v1_seal.md` (section "P5 records", one Markdown-only commit): the full commit hash of the tag as `Code freeze commit`, and the SHA-256 of `data/processed/financial_facts.parquet` as `Facts parquet SHA-256`, after making sure the main checkout's parquet is the one the frozen code builds. Until the freeze commit is recorded, `--write` refuses.
 - The labeller works in the main checkout, which holds `data/processed/holdout/`, at the frozen commit, with no edits to tracked files. It reads `AGENTS.md`, this document, `docs/holdout_v1_seal.md` and the skills `finrag-source-reading`, `finrag-units` and `finrag-eval-integrity`.
 - The labeller writes its own model ID in every label and checks that it is not the planner's model family (rule 4).
 
@@ -240,7 +242,7 @@ Mark a label `"label_confidence": "uncertain"` with an `uncertainty_note` whenev
 
 ### 5.5 Freezing the labels
 
-1. When all ten batches are clean, run `python scripts/compute_holdout_answers.py --write` once; it writes only if no label has an error. Then run it again without `--write`: zero errors, and every gold value `exact`.
+1. When all ten batches are clean, run `python scripts/compute_holdout_answers.py --write` once. It writes only if no label has an error, the seal doc records the code freeze commit, and the seal doc holds exactly one "Labels file SHA-256" row reading "not recorded yet" (a missing seal doc, a missing or repeated row, or any other value refuses). Then run it again without `--write`: zero errors, and every gold value `exact`.
 2. Report to the coordinator, counts only: labels; value and refusal labels; each `ground_truth_status`; uncertain labels; `MOT_NGUON` labels; warnings by code; and the file's SHA-256.
 3. The coordinator records the SHA-256 as `Labels file SHA-256` in `docs/holdout_v1_seal.md` (a Markdown-only commit). From then on `--write` refuses to change the labels.
 4. A correction found before the run: the coordinator removes the recorded hash, explains the change in the seal doc, the labeller corrects and re-freezes, and the new hash is recorded. After a run has started, labels never change.
@@ -253,7 +255,7 @@ All commands run in the main checkout, at the frozen code, with a clean working 
 2. `python scripts/evaluate_holdout.py --configuration layer3-off`.
 3. `python scripts/evaluate_holdout.py --configuration layer3-on`, where Groq is reachable (home network). It reads the LLM settings from `.env`, as `scripts/run_layer3_coverage.py` does, and paces fresh calls under the tokens-per-minute budget (`--tpm`, default 7,000). If a call fails twice the run stops before scoring, is logged as aborted, prints no score, and can be started again; replies already received are reused from `data/processed/holdout/llm_cache/`.
 4. Each completed run prints the aggregate JSON and one row for the evaluation log. The coordinator adds that row to `docs/holdout_v1_seal.md` (a Markdown-only commit, which does not block the other configuration).
-5. A configuration that has completed, or whose run never logged an end, cannot run again unless the owner approves: `--owner-approved-rerun "<who approved, when, why>"`. The note is logged, and the earlier run's files are kept with a `.superseded-<time>` suffix.
-6. P5.6: the owner decides which layers to enable from the verdicts. Reading the per-question results (`holdout_v1_results_*.jsonl`) needs the owner's authorisation, and once anyone reads them and code changes, the set becomes development data (seal rule 4).
+5. A configuration that has completed, whose run never logged an end, or whose result or summary file exists without a completed entry in the run log cannot run again unless the owner approves: `--owner-approved-rerun "<who approved, when, why>"`. The note is logged, and the earlier run's files are kept with a `.superseded-<time>` suffix. A running scorer holds `data/processed/holdout/holdout_v1_run.lock`, taken before it reads the run state, so a second invocation started meanwhile is refused; if a run dies without removing the lock, the owner deletes it after checking that no run is active.
+6. P5.6: the owner decides which layers to enable from the verdicts: layer 3 off for layers 0-2, layer 3 on with the comparison for layer 3 (owner decision 2026-11-27). Reading the per-question results (`holdout_v1_results_*.jsonl`) needs the owner's authorisation, and once anyone reads them and code changes, the set becomes development data (seal rule 4).
 
-Why Markdown commits are allowed after the tag: the label hash, the freeze commit and the evaluation log are recorded in the seal doc after the freeze, so HEAD cannot stay at the tag. The scorer therefore requires the tag to be HEAD or an ancestor of HEAD with only `.md` files changed since; FinRAG reads no Markdown file at run time.
+Why Markdown commits are allowed after the tag (owner decision 2026-11-27): the label hash, the freeze commit and the evaluation log are recorded in the seal doc after the freeze, so HEAD cannot stay at the tag. The scorer therefore requires the tag to be HEAD or an ancestor of HEAD with only `.md` files changed since; FinRAG reads no Markdown file at run time.

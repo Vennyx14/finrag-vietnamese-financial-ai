@@ -24,7 +24,7 @@ No person verifies these labels. Results must say so.
 
 ## P5 records
 
-Filled in by the coordinator, each in a Markdown-only commit. `scripts/evaluate_holdout.py` reads the rows "Code freeze commit", "Facts parquet SHA-256" and "Labels file SHA-256", and refuses to run until each holds exactly one value in backticks (the full 40-character commit, a 64-character SHA-256) in place of "not recorded yet"; `scripts/compute_holdout_answers.py --write` refuses once the labels hash is recorded. Label format and procedure: `docs/holdout_v1_labels.md`.
+Filled in by the coordinator, each in a Markdown-only commit. `scripts/evaluate_holdout.py` reads the rows "Code freeze commit", "Facts parquet SHA-256" and "Labels file SHA-256", and refuses to run until each holds exactly one value in backticks (the full 40-character commit, a 64-character SHA-256) in place of "not recorded yet" (a missing or repeated row refuses too). `scripts/compute_holdout_answers.py --write` refuses unless "Code freeze commit" is recorded and "Labels file SHA-256" appears exactly once reading "not recorded yet", so the labels cannot change once their hash is recorded. Label format and procedure: `docs/holdout_v1_labels.md`.
 
 | Record | Value |
 |---|---|
