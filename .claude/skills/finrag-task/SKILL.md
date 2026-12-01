@@ -143,7 +143,7 @@ Three tiers. **Opus high is the default for code and logic**; Sonnet only for wo
 | **max:** LLM planner, its prompt-injection defence and independent checks (P3.1–P3.3) | `finrag-worker-deep` (Opus max) | Yes, high |
 | **max:** changing what verification checks or how it stays independent of the reasoner (for example K34, K35) | `finrag-worker-deep` | Yes, high |
 | **max:** number parsing or ingestion changes that rebuild all facts (for example K27, K28, K37) | `finrag-worker-deep` | Yes, high |
-| **max:** sealed-holdout labels and the one-time P5 measurement, oracle ablation design (P6.2) | `finrag-worker-deep` | Yes, max |
+| **max:** sealed-holdout labels and the one-time P5 measurement (owner decision 2026-12-01: batches 8 to 10 at xhigh, the pre-freeze label review at max; `docs/holdout_v1_labels.md` 5.6), oracle ablation design (P6.2) | `finrag-worker-deep` | Yes, max |
 | **max:** a diagnosis or fix that `finrag-worker-opus` could not settle | `finrag-worker-deep` | Yes, high |
 
 How to apply it:
