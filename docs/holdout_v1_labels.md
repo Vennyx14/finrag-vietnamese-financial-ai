@@ -252,6 +252,31 @@ Mark a label `"label_confidence": "uncertain"` with an `uncertainty_note` whenev
 - **Effort.** Batches 1 to 7 were dispatched at max effort, and so were the parts of batches 8 and 9 written before 2026-12-01 (25 and 17 labels; batch 8 not yet in the ledger). The check of batch 8, the rest of batch 9 and batch 10 are done at xhigh effort, same model. The ledger does not record effort, so this paragraph is the record. No measurement compares the two efforts on this work.
 - **Pre-freeze review.** After all ten batches are in the ledger and the owner has answered the open convention questions, and before section 5.5 starts, one new agent (max effort, a Claude model, not a labeller of these batches) may read the sealed questions and the labels. It applies the owner's answers to all 244 labels in the same way and re-checks every label marked `uncertain` or `AMBIGUOUS`. For those it derives the answer from the raw pages before it opens the existing label. Rules 3 to 7 of section 1 bind it as they bind the labeller. It reports counts only: labels reviewed, agreed, changed by kind of reason, and left uncertain. Labels it makes or changes stay agent-made and not verified by a person.
 
+### 5.7 Owner decisions of 2026-12-02: conventions and replacement reviewer
+
+The owner approved the following conventions before the system was run. A clear question admits only the reading it names. For an ambiguous question, use the wording and raw OCR evidence to justify each accepted reading independently. Apply these conventions without consulting FinRAG output.
+
+| Rule | Decision |
+|---|---|
+| A1 | For bare revenue, accept gross and net revenue when both are defensible. |
+| A2 | Use the stated line when the question names it. If more than one line or sum fits, give a finite list of accepted readings and support each with the wording and the source report. |
+| A3 | For the same line and period use the latest report that prints it, even without a restatement notice (K22). If newer reports combine or split that line, use the report that still prints the requested line. For a difference of one printed unit justified by rounding, accept both precisions. |
+| A4 | For an amount spent, accept the positive magnitude and the printed negative amount. Preserve the sign of net cash flow. |
+| A5 | End-of-year wording points to a balance and during-the-year wording to a flow. When both readings are defensible, document and accept both. For amounts due during a year, consider both the opening and closing balances, justify each accepted reading and mark the label uncertain. |
+| A6 | A parent's name in the title of a consolidated line is part of the line name. It does not select a separate report. Resolve an abbreviated company name to the company in the corpus when the match is clear. |
+| A7 | Take the arithmetic mean of the individual ratios for either multiple years or multiple companies. |
+| A8 | Use the line that matches the wording when a deduction is printed separately. |
+| B1 | Record the number of years or companies as a unitless count. Normalize share counts to individual shares. |
+| B2 | Keep the original currency without converting it and mark the label uncertain when the unit is not printed. |
+| B3 | Treat a dash as zero when the print convention and a reconciled total support that reading. Agreement of the total alone cannot establish that a dash means zero. |
+| B4 | If the recomputed ratio or mean rounds to the printed value, accept both. If it does not, use the printed value and mark the label uncertain. |
+| B5 | Check the printed report year and amount column for all 244 labels. Prefer the printed year over the folder name. |
+| B6 | Record ambiguity and uncertainty independently. |
+
+For B1–B3, report counts by reason before section 5.5 if the frozen calculator cannot represent a reading faithfully. Preserve the printed evidence and leave an unresolved case for the owner instead of substituting an unrelated unit, changing the printed cell, or changing the frozen code.
+
+The owner authorised one fresh Codex session to replace the Claude reviewer in section 5.6 because Claude was unavailable. The session must not have labelled the original batches. The review order, bounds on sealed access, and aggregate reporting stay as in section 5.6. Record the reviewer model in the aggregate review report and in labels it creates or changes. The replacement is an owner-approved exception for review and does not establish a separate model family from the planner. The labels remain agent-made and have not been verified by a person.
+
 ## 6. Running the measurement (stage C)
 
 All commands run in the main checkout, at the frozen code, with a clean working tree:
