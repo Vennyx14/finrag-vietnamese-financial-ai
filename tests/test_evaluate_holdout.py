@@ -976,3 +976,43 @@ def test_silver_v2_through_the_holdout_scorer_matches_evaluate_silver(no_seal, m
     theirs = {r["case_id"]: r["outcome"] for r in manifest["cases"]}
     assert ours == theirs
     assert printed["silver_overall"] == json.loads(json.dumps(manifest["overall"]))
+
+
+def test_usd_and_unitless_units_in_holdout_scorer():
+    def make_resp(value: float, unit: str) -> FinRAGResponse:
+        return FinRAGResponse(
+            status=ResponseStatus.SUCCESS,
+            query="q",
+            calculation=CalculationDTO(
+                metric="m",
+                display_name="m",
+                operation="identity",
+                formula="x",
+                value=value,
+                unit=unit,
+                formatted_value=str(value),
+                raw_value_display=str(value),
+            ),
+        )
+
+    usd_label = {
+        "case_id": "HV1_9001",
+        "expected_system_behavior": holdout.RESOLVE,
+        "ground_truth_status": "ANSWERABLE",
+        "gold_value": 5.0,
+        "gold_unit": "triệu USD",
+        "numeric_tolerance": {"rel_tol": 1e-9, "abs_tol": 1e-9},
+    }
+    assert holdout.score_holdout_case(usd_label, make_resp(5_000_000.0, "VND")) == "WRONG_ANSWER"
+    assert holdout.score_holdout_case(usd_label, make_resp(5_000_000.0, "USD")) == "CORRECT"
+
+    for unit in ("count", "unitless"):
+        cnt_label = {
+            "case_id": "HV1_9002",
+            "expected_system_behavior": holdout.RESOLVE,
+            "ground_truth_status": "ANSWERABLE",
+            "gold_value": 3.0,
+            "gold_unit": unit,
+            "numeric_tolerance": {"rel_tol": 1e-9, "abs_tol": 1e-9},
+        }
+        assert holdout.score_holdout_case(cnt_label, make_resp(3.0, "count")) == "CORRECT"

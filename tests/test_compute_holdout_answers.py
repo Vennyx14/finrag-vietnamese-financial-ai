@@ -910,3 +910,40 @@ def test_the_seal_doc_rows_parse_once_filled_in():
 def test_document_scope_ignores_copy_numbers():
     assert calc.document_scope("HDB_financial_statements_2023_consolidated_1") == "consolidated"
     assert calc.document_scope("EVF_financial_statements_2018") == "unspecified"
+
+
+def test_usd_and_unitless_count_units_are_supported_and_currencies_do_not_mix():
+    usd_op = {
+        "name": "loan_usd",
+        "kind": "amount",
+        "ticker": "AAA",
+        "report_year": 2024,
+        "fiscal_year": 2024,
+        "scope": "consolidated",
+        "statement": "notes",
+        "source_path": "data/external/ViFinQA/financial_statements/AAA/2024/AAA_financial_statements_2024_consolidated/AAA_financial_statements_2024_consolidated_extracted.txt",
+        "page": 1,
+        "table": None,
+        "row": None,
+        "column_index": None,
+        "column": "2024",
+        "line_code": None,
+        "printed_value": "5.000.000",
+        "printed_unit": "USD",
+        "unit_evidence": "USD",
+    }
+    vnd_op = dict(usd_op, name="loan_vnd", printed_unit="VND", unit_evidence="VND")
+    usd_label = value_label(901, [usd_op], [{"id": "a", "op": "identity", "args": ["loan_usd"]}], "triệu USD")
+    usd_check = calc.check_label(usd_label, source_root=None)
+    assert usd_check.ok and usd_check.computed["answer_kind"] == "amount_usd"
+    assert usd_check.computed["gold_value_exact"] == "5"
+
+    mixed = value_label(902, [usd_op, vnd_op], [{"id": "s", "op": "sum", "args": ["loan_usd", "loan_vnd"]}], "USD")
+    assert "dimension_mismatch" in codes(calc.check_label(mixed, source_root=None))
+
+    c1 = {"name": "n1", "kind": "constant", "value": "1", "source": "question"}
+    c2 = {"name": "n2", "kind": "constant", "value": "2", "source": "question"}
+    for unit in ("count", "unitless"):
+        cnt_label = value_label(903, [c1, c2], [{"id": "s", "op": "sum", "args": ["n1", "n2"]}], unit)
+        cnt_check = calc.check_label(cnt_label, source_root=None)
+        assert cnt_check.ok and cnt_check.computed["gold_value_exact"] == "3"

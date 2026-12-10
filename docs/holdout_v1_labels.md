@@ -145,9 +145,10 @@ Amounts, per-share values, share counts and fractions never mix in `sum`, `diffe
 | `answer_kind` | Allowed `gold_unit` | The scorer compares the system's number after |
 |---|---|---|
 | `amount` | `VND`, `nghìn đồng`, `triệu đồng`, `tỷ đồng`, `trăm tỷ đồng`, `nghìn tỷ đồng` | dividing by the unit's scale |
+| `amount_usd` | `USD`, `nghìn USD`, `triệu USD`, `tỷ USD` | dividing by the unit's scale (requires USD unit on the answer) |
 | `per_share` | `đồng/cổ phiếu` | nothing (scale 1; the system returns EPS as a plain đồng number, K31) |
-| `count` | `cổ phiếu` | nothing (scale 1) |
-| `ratio`, `growth` | `ratio` (a fraction, 0.15) or `percentage` (15) | × 100 for `percentage` |
+| `count` | `cổ phiếu`, `count`, `unitless` | nothing (scale 1) |
+| `ratio`, `growth` | `ratio` (a fraction, 0.15) or `percentage` (15); `ratio` also allows `count`/`unitless` for unitless counts (B1) | × 100 for `percentage`, scale 1 for `count`/`unitless` |
 | `ratio_difference` | `ratio` or `percentage_points` | × 100 for `percentage_points` |
 
 A difference of two ratios is in percentage points, never `percentage` (K30); the calculator refuses `percentage` there. `scripts/evaluate_silver.py` has no per-share, count or percentage-point unit (K39), so the holdout scorer maps `đồng/cổ phiếu` and `cổ phiếu` to its `VND` (scale 1) and `percentage_points` to its `percentage` before calling `score_case`; `scripts/evaluate_silver.py` itself is unchanged.
@@ -276,6 +277,10 @@ The owner approved the following conventions before the system was run. A clear 
 For B1–B3, report counts by reason before section 5.5 if the frozen calculator cannot represent a reading faithfully. Preserve the printed evidence and leave an unresolved case for the owner instead of substituting an unrelated unit, changing the printed cell, or changing the frozen code.
 
 The owner authorised one fresh Codex session to replace the Claude reviewer in section 5.6 because Claude was unavailable. The session must not have labelled the original batches. The review order, bounds on sealed access, and aggregate reporting stay as in section 5.6. Record the reviewer model in the aggregate review report and in labels it creates or changes. The replacement is an owner-approved exception for review and does not establish a separate model family from the planner. The labels remain agent-made and have not been verified by a person.
+
+On 2026-12-09, the owner authorised transferring the remaining pre-freeze review (238 pending cases: 35 blind rechecks and 203 non-blind reviews, continuing from the 6 prior Codex-reviewed cases) to Antigravity (Gemini model family — independent of both the `claude-opus-5-5` labeller and the `openai/gpt-oss-120b` layer-3 planner). The same review order, sealed-access boundaries, conventions (A1–B6), and aggregate-only reporting rules of sections 5.6 and 5.7 apply; labels remain agent-made and not verified by a person (`agent_labelled_not_human_verified`).
+
+On 2026-12-10, after the 244-label pre-freeze review identified 3 labels blocked only by missing `gold_unit` entries under B1/B2 (1 foreign-currency USD amount and 2 unitless counts), the owner approved extending the P5 label calculator and scorer unit tables (`scripts/compute_holdout_answers.py` and `scripts/evaluate_holdout.py`) to support USD amount units and unitless counts (`count`/`unitless`), without changing any code in `src/`, and re-tagging `p5-freeze` so all 244 measured questions remain in the P5 evaluation.
 
 ## 6. Running the measurement (stage C)
 

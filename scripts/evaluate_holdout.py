@@ -119,11 +119,17 @@ RESOLVE = label_tool.RESOLVE
 # answers come back as plain numbers (scale 1); percentage points are values x 100 (K30, K39).
 SCORER_UNITS = {
     **{unit: unit for unit in label_tool.AMOUNT_UNITS},
+    "USD": "VND",
+    "nghìn USD": "nghìn đồng",
+    "triệu USD": "triệu đồng",
+    "tỷ USD": "tỷ đồng",
     "ratio": "ratio",
     "percentage": "percentage",
     "percentage_points": "percentage",
     "đồng/cổ phiếu": "VND",
     "cổ phiếu": "VND",
+    "count": "VND",
+    "unitless": "VND",
 }
 
 
@@ -208,6 +214,10 @@ def score_holdout_case(label: Dict[str, Any], response: FinRAGResponse) -> str:
     answered = response.status in ANSWERED
     if answered and (response.calculation is None or response.calculation.value is None):
         return "OVER_ANSWER" if label.get("gold_value") is None else "WRONG_ANSWER"
+    if answered and label.get("gold_unit") in label_tool.USD_AMOUNT_UNITS:
+        resp_unit = str(response.calculation.unit or "").casefold()
+        if "usd" not in resp_unit:
+            return "WRONG_ANSWER"
     outcome = score_case(as_silver_case(label), response)
     pairs = label.get("accepted_answers")
     if answered and pairs:

@@ -104,19 +104,23 @@ PRINTED_UNITS = {
     "triệu vnd": ("money", Decimal(10) ** 6),
     "1.000.000 vnd": ("money", Decimal(10) ** 6),
     "tỷ vnd": ("money", Decimal(10) ** 9),
+    "usd": ("money_usd", Decimal(1)),
+    "nghìn usd": ("money_usd", Decimal(10) ** 3),
+    "triệu usd": ("money_usd", Decimal(10) ** 6),
+    "tỷ usd": ("money_usd", Decimal(10) ** 9),
     "vnd/cổ phiếu": ("money_per_share", Decimal(1)),
     "cổ phiếu": ("shares", Decimal(1)),
     "%": ("percent", Decimal("0.01")),
 }
 UNIT_WORDS = {"vnđ": "vnd", "đồng": "vnd", "đ": "vnd", "₫": "vnd", "ngàn": "nghìn", "tỉ": "tỷ", "cp": "cổ phiếu"}
 KIND_UNITS = {
-    "amount": {"money"},
+    "amount": {"money", "money_usd"},
     "per_share": {"money", "money_per_share"},
     "count": {"shares"},
     "percent": {"percent"},
 }
 KIND_DIMENSION = {"amount": "VND", "per_share": "VND/share", "count": "shares", "percent": "1", "constant": "1"}
-DIMENSION_KIND = {"VND": "amount", "VND/share": "per_share", "shares": "count"}
+DIMENSION_KIND = {"VND": "amount", "USD": "amount_usd", "VND/share": "per_share", "shares": "count"}
 
 # Gold units: the unit the question asks for (default: the natural one).
 AMOUNT_UNITS = {
@@ -127,11 +131,18 @@ AMOUNT_UNITS = {
     "trăm tỷ đồng": Decimal(10) ** 11,
     "nghìn tỷ đồng": Decimal(10) ** 12,
 }
+USD_AMOUNT_UNITS = {
+    "USD": Decimal(1),
+    "nghìn USD": Decimal(10) ** 3,
+    "triệu USD": Decimal(10) ** 6,
+    "tỷ USD": Decimal(10) ** 9,
+}
 GOLD_UNITS_BY_KIND = {
     "amount": set(AMOUNT_UNITS),
+    "amount_usd": set(USD_AMOUNT_UNITS),
     "per_share": {"đồng/cổ phiếu"},
-    "count": {"cổ phiếu"},
-    "ratio": {"ratio", "percentage"},
+    "count": {"cổ phiếu", "count", "unitless"},
+    "ratio": {"ratio", "percentage", "count", "unitless"},
     "growth": {"ratio", "percentage"},
     "ratio_difference": {"ratio", "percentage_points"},
 }
@@ -267,7 +278,7 @@ def normalize_unit_text(text: Any) -> str:
 def printed_unit(text: Any) -> Tuple[str, Decimal]:
     key = normalize_unit_text(text)
     if key not in PRINTED_UNITS:
-        accepted = "VND, nghìn đồng, triệu đồng, tỷ đồng, đồng/cổ phiếu, cổ phiếu, %"
+        accepted = "VND, nghìn đồng, triệu đồng, tỷ đồng, USD, nghìn USD, triệu USD, tỷ USD, đồng/cổ phiếu, cổ phiếu, %"
         raise LabelError("unknown_unit", f"unknown printed unit {text!r}; write the bare unit ({accepted})")
     return PRINTED_UNITS[key]
 
@@ -502,9 +513,11 @@ def operand_quantity(operand: Dict[str, Any], source_root: Optional[Path], check
     with localcontext() as ctx:
         ctx.prec = PRECISION
         base = value * scale
+    dimension = "USD" if dimension_class == "money_usd" else KIND_DIMENSION[kind]
+    q_kind = "amount_usd" if dimension_class == "money_usd" else ("ratio" if kind == "percent" else kind)
     check.operand_values[name] = {"normalized_value": exact_string(base), "multiplier": exact_string(scale),
-                                  "dimension": KIND_DIMENSION[kind]}
-    return Quantity(base, KIND_DIMENSION[kind], "ratio" if kind == "percent" else kind)
+                                  "dimension": dimension}
+    return Quantity(base, dimension, q_kind)
 
 
 def _manual_reading(operand: Dict[str, Any], parsed: Optional[Decimal], check: LabelCheck, where: str) -> Optional[Decimal]:
@@ -646,6 +659,8 @@ def to_gold_unit(quantity: Quantity, gold_unit: str) -> Decimal:
             return quantity.value * 100
         if quantity.kind == "amount":
             return quantity.value / AMOUNT_UNITS[gold_unit]
+        if quantity.kind == "amount_usd":
+            return quantity.value / USD_AMOUNT_UNITS[gold_unit]
         return quantity.value
 
 
