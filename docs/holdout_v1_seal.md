@@ -29,8 +29,8 @@ Filled in by the coordinator, each in a Markdown-only commit. `scripts/evaluate_
 | Record | Value |
 |---|---|
 | Code freeze tag | `p5-freeze`, created on `main` after the P5 tools are merged (plan step P5.3) |
-| Code freeze commit | `fec25dfec6aad409b2e61ddb3ba98b5c9f1b7ab4` |
-| Code freeze date | 2026-11-27, annotated tag p5-freeze on that commit |
+| Code freeze commit | `65417cb1aa2054b3e795486d0466f7cc73ab9ace` |
+| Code freeze date | 2026-12-10, annotated tag p5-freeze updated on that commit (owner decision 2026-12-10: only P5 label calculator/scorer unit tables extended for B1/B2; `src/` unchanged from original 2026-11-27 freeze `fec25dfec6aad409b2e61ddb3ba98b5c9f1b7ab4`) |
 | Facts parquet SHA-256 | `a76b13b3b1161ea452f05670e85c117458d92414243b6574ce39426cf991a803` |
 | Facts parquet contents | 431,287 facts: 365,954 circular_200, 65,333 credit_institution (main checkout, after bank phase 2) |
 | Labels file | `data/processed/holdout/holdout_v1_labels.jsonl`: 244 labels, the sealed IDs without 3 and 5 |
