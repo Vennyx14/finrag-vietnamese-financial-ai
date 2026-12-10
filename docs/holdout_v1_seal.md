@@ -34,7 +34,7 @@ Filled in by the coordinator, each in a Markdown-only commit. `scripts/evaluate_
 | Facts parquet SHA-256 | `a76b13b3b1161ea452f05670e85c117458d92414243b6574ce39426cf991a803` |
 | Facts parquet contents | 431,287 facts: 365,954 circular_200, 65,333 credit_institution (main checkout, after bank phase 2) |
 | Labels file | `data/processed/holdout/holdout_v1_labels.jsonl`: 244 labels, the sealed IDs without 3 and 5 |
-| Labels file SHA-256 | not recorded yet |
+| Labels file SHA-256 | `50183fb700ad6a3f091714df0b8cc59f9bcfff0212f77e52224ee260a5096114` |
 
 ## Exposure log
 
