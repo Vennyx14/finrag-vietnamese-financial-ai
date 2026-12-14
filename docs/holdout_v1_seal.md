@@ -50,3 +50,6 @@ Filled in by the coordinator, each in a Markdown-only commit. `scripts/evaluate_
 | Date | Commit | Result |
 |---|---|---|
 | 2026-12-14 | `7c48537` | layer3-on: answered 55/244 (Wilson 95% 17.8%–28.2%); verified-wrong 3/55 (upper Wilson 95% 14.9%); over-refusal 187/242; gate FAIL. Labels made by an agent, not verified by a person. |
+| 2026-12-14 | `41eee00` | layer3-off: answered 55/244 (Wilson 95% 17.8%–28.2%); verified-wrong 3/55 (upper Wilson 95% 14.9%); over-refusal 187/242; gate FAIL. Labels made by an agent, not verified by a person. |
+
+Comparison over 244 questions: safe answers 52/244 with layer 3 off and 52/244 with it on. Enabling layer 3 added 0 answers, lost 0 answers, lost 0 previously correct outcomes and added 0 verified-wrong answers.
