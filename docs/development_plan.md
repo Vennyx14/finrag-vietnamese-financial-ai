@@ -22,7 +22,11 @@ Mỗi bước có một mã (ví dụ `P2.1`). Để giao, bạn chỉ cần nh�
 
 Với mỗi bước, agent đi theo vòng của `AGENTS.md` Mục 10: hiểu → kế hoạch → viết test trước → code → chạy toàn bộ test → báo cáo (tóm tắt, file đổi, lệnh đã chạy, rủi ro, tài liệu bị cũ) → commit khi bạn đồng ý. Agent không bắt đầu giai đoạn kế tiếp khi chưa qua cổng của giai đoạn hiện tại.
 
-### Hiện trạng (đo ngày 2026-11-07)
+### Hiện trạng ngày 2026-12-15
+
+**M4 chưa đạt cổng P5.** Chủ dự án đã chốt P5.6. Lớp 3 tắt cho bản phát hành. P6/M5 chờ duyệt riêng. Xem [quyết định và số liệu tổng hợp](holdout_v1_seal.md#evaluation-log).
+
+### Mốc ban đầu (đo ngày 2026-11-07)
 
 | Hạng mục | Trạng thái |
 |---|---|
@@ -209,9 +213,11 @@ Với độ phủ hiện tại (14,5%), tập niêm phong chỉ cho khoảng 36 
 | P5.3 | **[AUTO]** | Đóng băng code: tạo git tag `p5-freeze` trước khi gán nhãn, ghi commit vào `docs/holdout_v1_seal.md` (mục P5 records). Sau tag chỉ được commit file Markdown; `scripts/evaluate_holdout.py` từ chối chạy nếu file khác đã đổi (chủ dự án quyết định 2026-11-27). |
 | P5.4 | **[AUTO]** | Gán nhãn 244 câu niêm phong (246 trừ câu 3 và 5, đã bị loại) **trước khi** chạy hệ thống: agent đọc trang OCR gốc, ghi toán hạng kèm vị trí trang/bảng/dòng, và một script độc lập (không import code suy luận của FinRAG) tính đáp án (`scripts/compute_holdout_answers.py`). Agent là một họ model khác với LLM planner, đúng quy tắc ở Mục 7. Nhãn lưu trong `data/processed/holdout/` và ghi hash. Định dạng và quy trình: `docs/holdout_v1_labels.md`. |
 | P5.5 | **[AUTO]** | Chạy hệ thống một lần bằng `scripts/evaluate_holdout.py` (lớp 3 tắt và bật, mỗi cấu hình một lần), chỉ in điểm tổng hợp: độ phủ, tỷ lệ sai-mà-vẫn-được-xác-minh với khoảng Wilson, từ chối thừa, theo từng loại câu hỏi. Ghi vào nhật ký đánh giá. |
-| P5.6 | **[DUYỆT]** | Quyết định bật từng lớp theo P5.1. |
+| P5.6 | **[ĐÃ DUYỆT 2026-12-15]** | M4 chưa đạt cổng P5. Cả hai cấu hình đều trượt theo P5.1. |
 
-**Xong khi:** nhật ký đánh giá có một dòng kết quả, bạn đã quyết định bật lớp, `AGENTS.md` Mục 2 và 5 được cập nhật. M4 đóng.
+**Kết quả tổng hợp ngày 2026-12-14** trên 244 câu holdout v1, nhãn do agent tạo, chưa có người kiểm định. Mỗi cấu hình trả lời 55/244 câu, có 3/55 câu sai mà vẫn được xác minh (cận trên Wilson 95% là 14,9%) và từ chối thừa 187/242 câu. Bật lớp 3 cho cùng số câu trả lời an toàn (52/244). [Nhật ký đánh giá](holdout_v1_seal.md#evaluation-log).
+
+**Quyết định P5.6 ngày 2026-12-15.** Theo P5.1, các lớp 0–2 chưa đạt điều kiện phát hành. Lớp 3 giữ tắt cho bản phát hành. Chủ dự án chỉ dùng `FINRAG_LLM_PLANNER=on` trong `.env` cục bộ để thử nghiệm trên tập phát triển. Việc đo v1 đã kết thúc. M4 chưa đạt và P6/M5 cần chủ dự án duyệt riêng.
 
 ---
 

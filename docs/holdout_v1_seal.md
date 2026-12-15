@@ -53,3 +53,9 @@ Filled in by the coordinator, each in a Markdown-only commit. `scripts/evaluate_
 | 2026-12-14 | `41eee00` | layer3-off: answered 55/244 (Wilson 95% 17.8%–28.2%); verified-wrong 3/55 (upper Wilson 95% 14.9%); over-refusal 187/242; gate FAIL. Labels made by an agent, not verified by a person. |
 
 Comparison over 244 questions: safe answers 52/244 with layer 3 off and 52/244 with it on. Enabling layer 3 added 0 answers, lost 0 answers, lost 0 previously correct outcomes and added 0 verified-wrong answers.
+
+## P5.6 owner decision (2026-12-15)
+
+M4 failed the P5 gate on holdout v1. The aggregate results above cover 244 questions with agent-made labels that no person verified. Each configuration answered 55/244, with 3/55 verified-wrong answers (Wilson 95% upper bound 14.9%) and 187/242 over-refusals. Both configurations returned 52 safe answers.
+
+Under P5.1 (2026-11-19), any verified-wrong answer rules out release. Layers 0–2 failed with layer 3 off. Layer 3 stays off for release. The owner may use `FINRAG_LLM_PLANNER=on` in the local `.env` only for development-set experiments. P6/M5 requires separate owner approval. Holdout v1 has had its one measurement per configuration.
