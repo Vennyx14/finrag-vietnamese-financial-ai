@@ -324,6 +324,7 @@ Follow this loop for every task: **Understand → Plan → Implement → Diff �
    - Commands run and their results
    - Risks and anything not done
    - Docs that are now stale
+   - Check the relevant project plan and current milestone status. Recommend the next actionable step and identify any owner decision or prerequisite it needs.
 10. **Commits**: one logical change per commit, imperative subject, milestone prefix (for example `M1: add typed ResolutionResult`).
 11. **Claude Code parallel sessions in worktrees** (agent view, `claude --bg`, `claude --worktree`, subagents with `isolation: worktree`). These Claude-specific mechanics and model names apply to Claude Code; Codex follows rule 12 below. The owner's Claude workflow is in `docs/agent_view_guide.md`.
     - A background session starts in the main checkout and moves into its own worktree under `.claude/worktrees/` only when it first edits a file. Move into the worktree before running tests, scripts, or skills: the benchmark and coverage scripts rewrite tracked files in `data/manifests/`, and a run from the main checkout overwrites the owner's copy.

@@ -1,0 +1,2008 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FinRAG — Báo cáo Tiến độ Dự án (15/12/2026)</title>
+  <style>
+    /* =====================================================================
+       FINRAG PRESENTATION DESIGN SYSTEM — Clean, Visual, Executive
+       ===================================================================== */
+    :root {
+      --bg-stage: #0B192C;
+      --bg-slide: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-subtle: #F1F5F9;
+
+      --text-primary: #0F172A;
+      --text-secondary: #334155;
+      --text-muted: #64748B;
+
+      --border-subtle: #E2E8F0;
+      --border-strong: #CBD5E1;
+
+      --navy: #0F2744;
+      --navy-mid: #1E3A5F;
+      --blue: #1D4ED8;
+      --blue-soft: #EFF6FF;
+      --blue-border: #BFDBFE;
+
+      --ok-bg: #ECFDF5;
+      --ok-text: #065F46;
+      --ok-border: #A7F3D0;
+      --ok-bar: #059669;
+
+      --warn-bg: #FFFBEB;
+      --warn-text: #92400E;
+      --warn-border: #FDE68A;
+      --warn-bar: #D97706;
+
+      --fail-bg: #FEF2F2;
+      --fail-text: #991B1B;
+      --fail-border: #FECDD3;
+      --fail-bar: #DC2626;
+
+      --font-sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: 'Cascadia Code', 'Segoe UI Mono', Consolas, Menlo, monospace;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --shadow-card: 0 2px 6px rgba(15, 23, 42, 0.05);
+      --shadow-slide: 0 24px 64px rgba(2, 6, 23, 0.45);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-stage);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.45;
+    }
+
+    /* =====================================================================
+       DECK VIEWPORT & STAGE
+       ===================================================================== */
+    .deck-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .progress-track {
+      height: 4px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 8.33%;
+      background: #3B82F6;
+      @media (prefers-reduced-motion: no-preference) {
+        transition: width 220ms ease-out;
+      }
+    }
+
+    .stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 24px 12px;
+      min-height: 0;
+    }
+
+    .slide-viewport {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      flex-shrink: 0;
+      transform-origin: center center;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-slide);
+      background: var(--bg-slide);
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 1280px;
+      height: 720px;
+      padding: 38px 54px 32px;
+      display: none;
+      flex-direction: column;
+      background: var(--bg-slide);
+      color: var(--text-primary);
+    }
+
+    .slide.is-active {
+      display: flex;
+      @media (prefers-reduced-motion: no-preference) {
+        animation: slideIn 220ms ease-out;
+      }
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; translate: 12px 0; }
+      to { opacity: 1; translate: 0 0; }
+    }
+
+    .slide--cover {
+      background: linear-gradient(135deg, #09172B 0%, #0F2744 55%, #163963 100%);
+      color: #F8FAFC;
+      padding: 54px 66px 46px;
+      justify-content: space-between;
+    }
+
+    /* =====================================================================
+       HEADER & FOOTER
+       ===================================================================== */
+    .slide-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--border-subtle);
+      margin-bottom: 22px;
+      flex-shrink: 0;
+    }
+
+    .slide-kicker {
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--blue);
+      margin: 0 0 4px;
+    }
+
+    .slide-title {
+      font-size: 29px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--navy);
+      margin: 0;
+      line-height: 1.18;
+    }
+
+    .slide-badge {
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: var(--blue);
+      border: 1px solid var(--blue-border);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .slide-badge--ok { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); }
+    .slide-badge--warn { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+    .slide-badge--fail { background: var(--fail-bg); color: var(--fail-text); border-color: var(--fail-border); }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      gap: 18px;
+    }
+
+    .slide-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      margin-top: auto;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 12.5px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .slide-num {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--navy);
+    }
+
+    /* =====================================================================
+       LAYOUT & CARDS
+       ===================================================================== */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+    .grid-2-wide-l { display: grid; grid-template-columns: 1.32fr 0.68fr; gap: 22px; }
+    .grid-2-wide-r { display: grid; grid-template-columns: 0.78fr 1.22fr; gap: 22px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 18px 22px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card--subtle { background: var(--surface-subtle); box-shadow: none; }
+    .card--navy { background: var(--navy); color: #F8FAFC; border-color: var(--navy-mid); }
+    .card--ok { background: var(--ok-bg); border-color: var(--ok-border); }
+    .card--warn { background: var(--warn-bg); border-color: var(--warn-border); }
+    .card--fail { background: var(--fail-bg); border-color: var(--fail-border); }
+    .card--blue { background: var(--blue-soft); border-color: var(--blue-border); }
+
+    .card-title {
+      font-size: 16.5px;
+      font-weight: 700;
+      color: var(--navy);
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card--navy .card-title { color: #FFFFFF; }
+    .card--ok .card-title { color: var(--ok-text); }
+    .card--warn .card-title { color: var(--warn-text); }
+    .card--fail .card-title { color: var(--fail-text); }
+
+    .card p, .card li {
+      font-size: 14.5px;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    .card--navy p, .card--navy li { color: #CBD5E1; }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-top: 4px solid var(--blue);
+      border-radius: var(--radius-md);
+      padding: 15px 18px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .kpi-card--navy { border-top-color: var(--navy); }
+    .kpi-card--ok { border-top-color: var(--ok-bar); }
+    .kpi-card--warn { border-top-color: var(--warn-bar); }
+    .kpi-card--fail { border-top-color: var(--fail-bar); }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-size: 32px;
+      font-weight: 800;
+      color: var(--navy);
+      line-height: 1.12;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-card--ok .kpi-value { color: var(--ok-text); }
+    .kpi-card--warn .kpi-value { color: var(--warn-text); }
+    .kpi-card--fail .kpi-value { color: var(--fail-text); }
+
+    .kpi-sub {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 5px;
+    }
+
+    .tag {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      letter-spacing: 0.02em;
+    }
+
+    .tag--ok { background: var(--ok-bg); color: var(--ok-text); border: 1px solid var(--ok-border); }
+    .tag--warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
+    .tag--fail { background: var(--fail-bg); color: var(--fail-text); border: 1px solid var(--fail-border); }
+    .tag--muted { background: var(--surface-subtle); color: var(--text-muted); border: 1px solid var(--border-strong); }
+    .tag--blue { background: var(--blue-soft); color: var(--blue); border: 1px solid var(--blue-border); }
+
+    .banner {
+      border-left: 4px solid var(--blue);
+      background: var(--blue-soft);
+      padding: 12px 16px;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      font-size: 14px;
+      color: var(--text-primary);
+    }
+
+    .banner--warn { border-left-color: var(--warn-bar); background: var(--warn-bg); color: var(--warn-text); }
+    .banner--fail { border-left-color: var(--fail-bar); background: var(--fail-bg); color: var(--fail-text); }
+    .banner--ok { border-left-color: var(--ok-bar); background: var(--ok-bg); color: var(--ok-text); }
+
+    /* Visual Icon Rows */
+    .feat-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .feat-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 13px;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: var(--radius-sm);
+      padding: 11px 14px;
+    }
+
+    .feat-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 14px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .feat-icon--fail { background: #FEE2E2; color: var(--fail-text); }
+    .feat-icon--ok { background: #D1FAE5; color: var(--ok-text); }
+    .feat-icon--blue { background: #DBEAFE; color: var(--blue); }
+    .feat-icon--navy { background: var(--navy); color: #FFFFFF; }
+
+    .feat-row strong {
+      display: block;
+      font-size: 14.5px;
+      color: var(--navy);
+      margin-bottom: 2px;
+    }
+
+    .feat-row span {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Big Stat Pillar (Slide 6) */
+    .big-num {
+      font-size: 40px;
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: var(--navy);
+    }
+
+    .card--ok .big-num { color: var(--ok-text); }
+    .card--warn .big-num { color: var(--warn-text); }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .chip {
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--surface-subtle);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .card--ok .chip { background: rgba(255,255,255,0.85); border-color: var(--ok-border); color: var(--ok-text); }
+    .card--warn .chip { background: rgba(255,255,255,0.85); border-color: var(--warn-border); color: var(--warn-text); }
+
+    /* =====================================================================
+       TABLES
+       ===================================================================== */
+    .table-wrapper {
+      overflow: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      box-shadow: var(--shadow-card);
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 14px;
+    }
+
+    table.data-table caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    table.data-table thead th {
+      background: var(--navy);
+      color: #F8FAFC;
+      font-weight: 700;
+      text-align: left;
+      padding: 11px 14px;
+      font-size: 12.5px;
+      letter-spacing: 0.02em;
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+    }
+
+    table.data-table tbody th,
+    table.data-table tbody td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      vertical-align: middle;
+      text-align: left;
+    }
+
+    table.data-table tbody th {
+      color: var(--navy);
+      font-weight: 800;
+      background: var(--surface);
+    }
+
+    table.data-table tbody tr:last-child th,
+    table.data-table tbody tr:last-child td { border-bottom: none; }
+
+    table.data-table tbody tr:nth-child(even) td,
+    table.data-table tbody tr:nth-child(even) th { background: #FAFBFD; }
+
+    .col-right { text-align: right !important; font-variant-numeric: tabular-nums; }
+
+    /* =====================================================================
+       COVER SLIDE
+       ===================================================================== */
+    .cover-top { display: flex; justify-content: space-between; align-items: center; }
+
+    .cover-pill {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(59, 130, 246, 0.2);
+      border: 1px solid rgba(147, 197, 253, 0.4);
+      color: #DBEAFE;
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .cover-date { font-family: var(--font-mono); font-size: 13.5px; color: #94A3B8; }
+
+    .cover-main h1 {
+      font-size: 48px;
+      line-height: 1.12;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      margin: 0 0 16px;
+      color: #FFFFFF;
+    }
+
+    .cover-accent { color: #60A5FA; }
+
+    .cover-sub {
+      font-size: 20px;
+      color: #CBD5E1;
+      max-width: 900px;
+      margin: 0 0 32px;
+      line-height: 1.5;
+    }
+
+    .cover-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+
+    .cover-kpi {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+    }
+
+    .cover-kpi-num {
+      font-size: 32px;
+      font-weight: 800;
+      color: #FFFFFF;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.12;
+    }
+
+    .cover-kpi-lbl { font-size: 13px; color: #94A3B8; margin-top: 6px; }
+
+    .cover-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding-top: 16px;
+      font-size: 13px;
+      color: #94A3B8;
+    }
+
+    /* =====================================================================
+       STEPPER & STATUS CARDS
+       ===================================================================== */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+    }
+
+    .step-node {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      text-align: center;
+      position: relative;
+    }
+
+    .step-node--done { border-color: var(--ok-border); background: var(--ok-bg); }
+    .step-node--curr { border-color: var(--fail-border); background: var(--fail-bg); border-width: 2px; }
+    .step-node--next { background: var(--surface-subtle); }
+
+    .step-code { font-size: 13px; font-weight: 800; color: var(--navy); }
+    .step-node--done .step-code { color: var(--ok-text); }
+    .step-node--curr .step-code { color: var(--fail-text); }
+    .step-name { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
+
+    /* Seal Ribbon (Slide 10) */
+    .ribbon-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .ribbon-step {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--navy);
+    }
+
+    .ribbon-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--navy);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* Status Pill Stack (Slide 7) */
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 13px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--surface);
+    }
+
+    .status-item--ok { background: var(--ok-bg); border-color: var(--ok-border); }
+    .status-item--warn { background: var(--warn-bg); border-color: var(--warn-border); }
+    .status-item--muted { background: var(--surface-subtle); border-color: var(--border-strong); }
+    .status-item--fail { background: var(--fail-bg); border-color: var(--fail-border); }
+
+    .status-item .tag { min-width: 92px; text-align: center; }
+
+    /* UI Mockup (Slide 8) */
+    .mock-window {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .mock-bar {
+      background: var(--navy);
+      color: #E2E8F0;
+      padding: 9px 16px;
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .mock-tiers {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex: 1;
+    }
+
+    .mock-tier {
+      display: grid;
+      grid-template-columns: 72px 1fr auto;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 12px;
+      border-radius: 7px;
+      background: var(--bg-slide);
+      border: 1px solid var(--border-subtle);
+      border-left: 4px solid var(--navy);
+    }
+
+    .mock-tier--ok { border-left-color: var(--ok-bar); background: #F7FDF9; }
+    .mock-tier--blue { border-left-color: var(--blue); background: #F5F9FF; }
+
+    .mock-tier-num { font-family: var(--font-mono); font-size: 11.5px; font-weight: 800; color: var(--text-muted); }
+    .mock-tier-main { font-size: 13.5px; font-weight: 700; color: var(--navy); }
+    .mock-tier-sub { font-size: 12.5px; color: var(--text-secondary); }
+
+    /* Decision Cards (Slide 12) */
+    .decision-card {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-top: 5px solid var(--navy);
+      border-radius: var(--radius-md);
+      padding: 22px 22px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .decision-num {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--navy);
+      color: #FFFFFF;
+      font-weight: 800;
+      font-size: 17px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* =====================================================================
+       HUD, SPEAKER NOTES & OVERVIEW DIALOG
+       ===================================================================== */
+    .hud {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 24px 10px;
+      background: #071220;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      color: #CBD5E1;
+      font-size: 13px;
+      gap: 12px;
+    }
+
+    .hud-group { display: flex; align-items: center; gap: 8px; }
+
+    .hud-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: #F8FAFC;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: var(--font-sans);
+    }
+
+    .hud-btn:hover { background: rgba(255, 255, 255, 0.16); }
+    .hud-btn:focus-visible { outline: 2px solid #60A5FA; outline-offset: 2px; }
+    .hud-btn[aria-pressed="true"] { background: var(--blue); border-color: #60A5FA; }
+
+    .hud-counter {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      min-width: 72px;
+      text-align: center;
+      font-weight: 700;
+    }
+
+    .hud-hint { color: #94A3B8; font-size: 12.5px; }
+
+    .notes-panel {
+      background: #102036;
+      border-top: 1px solid rgba(96, 165, 250, 0.35);
+      color: #E2E8F0;
+      padding: 12px 28px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      max-height: 145px;
+      overflow-y: auto;
+      display: none;
+    }
+
+    .notes-panel.is-open { display: block; }
+    .notes-panel strong { color: #93C5FD; }
+
+    dialog.overview-dialog {
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 14px;
+      background: #0F1E33;
+      color: #F8FAFC;
+      width: min(980px, 92vw);
+      max-height: 86vh;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.6);
+    }
+
+    dialog.overview-dialog[open] { display: flex; flex-direction: column; }
+    dialog.overview-dialog:modal { overscroll-behavior: contain; }
+    dialog.overview-dialog::backdrop {
+      background: rgba(2, 6, 23, 0.72);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .overview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 22px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .overview-header h1 { font-size: 18px; margin: 0; color: #FFFFFF; }
+
+    .overview-grid {
+      padding: 18px 22px 22px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .overview-item {
+      text-align: left;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 12px 14px;
+      color: #E2E8F0;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .overview-item:hover { background: rgba(59, 130, 246, 0.22); border-color: #60A5FA; }
+    .overview-item.is-current { background: rgba(29, 78, 216, 0.35); border-color: #60A5FA; }
+    .overview-item-num { font-family: var(--font-mono); font-size: 11px; color: #93C5FD; font-weight: 700; }
+    .overview-item-title { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+
+    /* =====================================================================
+       PRINT / EXPORT PDF (16:9 Landscape)
+       ===================================================================== */
+    @page { size: 1280px 720px; margin: 0; }
+
+    @media print {
+      html, body {
+        background: #FFFFFF;
+        height: auto;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .progress-track, .hud, .notes-panel, dialog { display: none !important; }
+      .deck-shell, .stage { display: block; height: auto; padding: 0; overflow: visible; }
+      .slide-viewport {
+        width: auto; height: auto; transform: none !important;
+        box-shadow: none; border-radius: 0; overflow: visible; background: transparent;
+      }
+      .slide {
+        position: relative !important;
+        display: flex !important;
+        width: 1280px; height: 720px;
+        page-break-after: always; break-after: page;
+        animation: none !important;
+      }
+      .slide:last-child { page-break-after: auto; break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck-shell">
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+
+    <main class="stage" id="stage" aria-label="Bản trình bày tiến độ dự án FinRAG">
+      <div class="slide-viewport" id="slideViewport">
+
+        <!-- ===============================================================
+             SLIDE 01 · TRANG BÌA
+             =============================================================== -->
+        <section class="slide slide--cover is-active" data-title="Trang bìa — FinRAG" data-notes="Báo cáo tổng hợp tiến độ lần đầu của nguyên mẫu nghiên cứu FinRAG — hệ thống hỏi đáp tài chính đáng tin cậy trên báo cáo tài chính (BCTC) thường niên doanh nghiệp Việt Nam (dữ liệu ViFinQA/TiniX, giai đoạn 2015–2025), định hướng cho luận văn tốt nghiệp năm 2027. Nội dung tập trung vào 4 trục chính: (1) bài toán và nguyên lý thiết kế, (2) nền tảng dữ liệu và kiến trúc pipeline đã xây dựng từ M0 đến M4, (3) kết quả đánh giá trên tập phát triển và lần đo độc lập đầu tiên trên tập niêm phong Holdout v1, và (4) phân tích nguyên nhân lỗi cùng các vấn đề cần thảo luận trước khi mở giai đoạn đánh giá M5.">
+          <div class="cover-top">
+            <span class="cover-pill">Báo cáo Tiến độ Lần 1 · Định hướng Luận văn 2027</span>
+            <span class="cover-date">15 / 12 / 2026</span>
+          </div>
+
+          <div class="cover-main">
+            <h1>FinRAG: <span class="cover-accent">Hỏi đáp Tài chính Đáng tin cậy</span><br>trên Báo cáo Tài chính Việt Nam</h1>
+            <p class="cover-sub">
+              Từ câu hỏi tiếng Việt → Số liệu tính toán xác định → Kiểm chứng kế toán độc lập &amp; Truy vết tới từng dòng báo cáo.
+            </p>
+            <div class="cover-kpis">
+              <div class="cover-kpi">
+                <div class="cover-kpi-num">100</div>
+                <div class="cover-kpi-lbl">Doanh nghiệp &amp; Ngân hàng niêm yết</div>
+              </div>
+              <div class="cover-kpi">
+                <div class="cover-kpi-num">1.973</div>
+                <div class="cover-kpi-lbl">Báo cáo thường niên (2015–2025)</div>
+              </div>
+              <div class="cover-kpi">
+                <div class="cover-kpi-num">431.287</div>
+                <div class="cover-kpi-lbl">Chỉ tiêu tài chính đã chuẩn hóa</div>
+              </div>
+              <div class="cover-kpi">
+                <div class="cover-kpi-num">M0 → M4</div>
+                <div class="cover-kpi-lbl">Xong nền tảng · Vừa đo cổng độc lập</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cover-bottom">
+            <span>Nguyên mẫu nghiên cứu (Research Prototype) · Dữ liệu ViFinQA / TiniX</span>
+            <span>← / → chuyển slide · N xem ghi chú nói · G mục lục · P xuất PDF</span>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 02 · BÀI TOÁN & CÁCH TIẾP CẬN
+             =============================================================== -->
+        <section class="slide" data-title="Bài toán & Cách tiếp cận" data-notes="Các hệ thống LLM/RAG thông thường gặp rủi ro nghiêm trọng trên BCTC tiếng Việt: dễ nhầm chỉ tiêu cùng mã số giữa các bảng (ví dụ mã số 60 trên KQKD khác với LCTT), trộn lẫn báo cáo hợp nhất và báo cáo riêng, sai hệ số đơn vị (đồng/nghìn/triệu/tỷ) hoặc nhầm số dư đầu năm với cuối năm, đồng thời tự ước lượng phép tính mà không truy vết được nguồn gốc. FinRAG giải quyết theo nguyên lý tách bạch hoàn toàn bước hiểu câu hỏi khỏi bước tính toán: mọi phép tính do mã nguồn xác định thực hiện, kết quả phải đi qua tầng kiểm chứng độc lập bằng đồng nhất thức kế toán và truy vết theo chuỗi Kết quả → Vết tính toán → Dữ kiện đầu vào → Dòng/Bảng/Trang OCR gốc. Khi thiếu căn cứ, câu hỏi mơ hồ hoặc nằm ngoài phạm vi (dự báo, tư vấn đầu tư, phân tích định tính mở), hệ thống chủ động từ chối có phân loại thay vì suy đoán.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">01 · Mục tiêu dự án</p>
+              <h2 class="slide-title">Bài toán &amp; Cách tiếp cận của FinRAG</h2>
+            </div>
+            <span class="slide-badge">Thà từ chối đúng còn hơn trả lời sai</span>
+          </header>
+
+          <div class="slide-body">
+            <div class="grid-2" style="flex:1;">
+              <div class="card card--fail">
+                <h3 class="card-title">Hạn chế của LLM / RAG thông thường</h3>
+                <div class="feat-list">
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--fail">✕</span>
+                    <div>
+                      <strong>Nhầm chỉ tiêu &amp; phạm vi</strong>
+                      <span>Lẫn lộn giữa các bảng (KQKD vs LCTT) hoặc báo cáo riêng / hợp nhất.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--fail">✕</span>
+                    <div>
+                      <strong>Sai đơn vị &amp; kỳ báo cáo</strong>
+                      <span>Trộn số triệu đồng với đồng; nhầm số dư đầu năm và cuối năm.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--fail">✕</span>
+                    <div>
+                      <strong>Tự tính sai &amp; khó kiểm chứng</strong>
+                      <span>LLM tự ước lượng phép tính, không chỉ ra đúng trang và dòng gốc.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card card--ok">
+                <h3 class="card-title">Giải pháp thiết kế của FinRAG</h3>
+                <div class="feat-list">
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--ok">✓</span>
+                    <div>
+                      <strong>Tính toán hoàn toàn bằng mã nguồn</strong>
+                      <span>LLM không bao giờ viết hay tính con số — mọi phép tính đều xác định.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--ok">✓</span>
+                    <div>
+                      <strong>Kiểm chứng độc lập &amp; truy vết nguồn</strong>
+                      <span>Tự kiểm bằng đồng nhất thức kế toán và trích dẫn tới từng trang, bảng, dòng.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--ok">✓</span>
+                    <div>
+                      <strong>Từ chối an toàn khi không đủ căn cứ</strong>
+                      <span>Chặn câu hỏi mơ hồ, thiếu dữ liệu, hoặc ngoài phạm vi (dự báo, tư vấn).</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="banner">
+              <strong>Phạm vi sản phẩm:</strong> Hỏi đáp số liệu, tỷ số, tăng trưởng, so sánh và chuỗi nhiều năm trên BCTC thường niên Việt Nam. <strong>Không hỗ trợ:</strong> tư vấn đầu tư, dự báo tương lai và phân tích định tính mở.
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>FinRAG · Báo cáo tiến độ dự án</span>
+            <span class="slide-num">02 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 03 · DỮ LIỆU ĐÃ CHUẨN HÓA
+             =============================================================== -->
+        <section class="slide" data-title="Kho Dữ liệu Đã Chuẩn hóa" data-notes="Kho dữ liệu được trích xuất và chuẩn hóa từ 1.973 tệp BCTC thường niên dạng văn bản OCR (100 mã niêm yết, 2015–2025), tạo thành 431.287 dòng dữ kiện (facts) phủ toàn bộ 100/100 mã. Dữ liệu gồm hai họ chuẩn kế toán riêng biệt: 365.954 dòng theo bố cục Thông tư 200/133 (78 mã, trong đó phần lớn là doanh nghiệp phi tài chính cùng một số mã chứng khoán/bảo hiểm đọc được ở chỉ tiêu cơ bản) và 65.333 dòng theo biểu mẫu B0x/TCTD Thông tư 49/2014 (21 ngân hàng thương mại và EVF trên 411 báo cáo). Quá trình tiền xử lý phân tách rõ CĐKT/KQKD/LCTT, tách riêng hơn 20.355 dòng số dư đầu năm (01/01/YYYY), chuẩn hóa đơn vị tiền tệ (346.648 dòng khai báo rõ, 19.103 suy luận, 203 không rõ bị chặn), và gắn cờ loại trừ 17.418 dòng TT200 cùng 2.131 cờ chất lượng TT49 (dính ô OCR, sai cột, báo cáo giữa niên độ HDB 2023, bản sao trùng) nhằm bảo đảm dữ liệu lỗi không được sử dụng để trả lời.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">02 · Nền tảng dữ liệu</p>
+              <h2 class="slide-title">Kho Dữ liệu Tài chính Đã Chuẩn hóa (100% Mã Cổ phiếu)</h2>
+            </div>
+            <span class="slide-badge">ViFinQA · 2015–2025</span>
+          </header>
+
+          <div class="slide-body">
+            <div class="grid-4">
+              <div class="kpi-card kpi-card--navy">
+                <div class="kpi-label">Tổng số facts chuẩn hóa</div>
+                <div class="kpi-value">431.287</div>
+                <div class="kpi-sub">Phủ đủ 100 / 100 mã niêm yết</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Bố cục TT200/133</div>
+                <div class="kpi-value">365.954</div>
+                <div class="kpi-sub">78 mã theo bố cục TT200/133</div>
+              </div>
+              <div class="kpi-card kpi-card--ok">
+                <div class="kpi-label">Ngân hàng (TT49)</div>
+                <div class="kpi-value">65.333</div>
+                <div class="kpi-sub">21 NHTM + EVF (411 báo cáo)</div>
+              </div>
+              <div class="kpi-card kpi-card--warn">
+                <div class="kpi-label">Bộ câu hỏi đánh giá</div>
+                <div class="kpi-value">1.012</div>
+                <div class="kpi-sub">766 phát triển · 246 niêm phong</div>
+              </div>
+            </div>
+
+            <div class="grid-2-wide-l" style="flex:1; min-height:0;">
+              <div class="card" style="justify-content:center;">
+                <h3 class="card-title">Phân bố kho dữ liệu theo hai chuẩn Kế toán Việt Nam</h3>
+                <svg viewBox="0 0 700 220" width="100%" height="215" role="img" aria-label="Phân bố 431.287 facts theo loại báo cáo">
+                  <text x="0" y="20" font-size="14" font-weight="700" fill="#0F2744">78 Mã theo bố cục Thông tư 200/133 (365.954 facts)</text>
+                  <rect x="0" y="32" width="356" height="38" rx="5" fill="#1D4ED8"/>
+                  <rect x="360" y="32" width="154" height="38" rx="5" fill="#0284C7"/>
+                  <rect x="518" y="32" width="106" height="38" rx="5" fill="#0D9488"/>
+                  <rect x="628" y="32" width="64" height="38" rx="5" fill="#94A3B8"/>
+                  <text x="178" y="56" font-size="12.5" font-weight="700" fill="#FFF" text-anchor="middle">Cân đối KT: 192k (52%)</text>
+                  <text x="437" y="56" font-size="12" font-weight="700" fill="#FFF" text-anchor="middle">LCTT: 83k</text>
+                  <text x="571" y="56" font-size="11.5" font-weight="700" fill="#FFF" text-anchor="middle">KQKD: 57k</text>
+                  <text x="660" y="56" font-size="11" font-weight="700" fill="#FFF" text-anchor="middle">34k</text>
+
+                  <text x="0" y="114" font-size="14" font-weight="700" fill="#065F46">22 Ngân hàng &amp; TCTD — Thông tư 49/2014 (65.333 facts)</text>
+                  <rect x="0" y="126" width="496" height="38" rx="5" fill="#059669"/>
+                  <rect x="500" y="126" width="192" height="38" rx="5" fill="#10B981"/>
+                  <text x="248" y="150" font-size="12.5" font-weight="700" fill="#FFF" text-anchor="middle">Bảng Cân đối kế toán: 47,0k (72%)</text>
+                  <text x="596" y="150" font-size="12.5" font-weight="700" fill="#FFF" text-anchor="middle">KQKD: 18,4k (28%)</text>
+
+                  <g transform="translate(0, 192)" font-size="12" fill="#334155">
+                    <rect x="0" y="0" width="13" height="13" rx="3" fill="#1D4ED8"/><text x="19" y="11">Cân đối KT</text>
+                    <rect x="108" y="0" width="13" height="13" rx="3" fill="#0284C7"/><text x="127" y="11">Lưu chuyển tiền tệ</text>
+                    <rect x="255" y="0" width="13" height="13" rx="3" fill="#0D9488"/><text x="274" y="11">Kết quả KD</text>
+                    <rect x="364" y="0" width="13" height="13" rx="3" fill="#94A3B8"/><text x="383" y="11">Khác</text>
+                    <rect x="436" y="0" width="13" height="13" rx="3" fill="#059669"/><text x="455" y="11">Ngân hàng (TT49)</text>
+                  </g>
+                </svg>
+              </div>
+
+              <div class="card card--subtle">
+                <h3 class="card-title">3 chuẩn hóa dữ liệu cốt lõi</h3>
+                <div class="feat-list">
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--blue">1</span>
+                    <div>
+                      <strong>Đúng bảng &amp; đúng kỳ</strong>
+                      <span>Phân tách rõ CĐKT / KQKD / LCTT và tách số dư đầu năm khỏi cuối năm.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--blue">2</span>
+                    <div>
+                      <strong>Chuẩn hóa đơn vị tiền tệ</strong>
+                      <span>Quy đổi thống nhất đồng / nghìn / triệu / tỷ; đơn vị không rõ sẽ tự chặn.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--fail">!</span>
+                    <div>
+                      <strong>Chặn dòng lỗi OCR &amp; bản sao trùng</strong>
+                      <span>17.418 dòng TT200 và 2.131 cờ chất lượng TT49 (dính ô, sai cột, báo cáo giữa niên độ, bản trùng) bị chặn trả lời.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>Dữ liệu đã sẵn sàng cho cả doanh nghiệp phi tài chính lẫn ngân hàng thương mại</span>
+            <span class="slide-num">03 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 04 · KIẾN TRÚC HỆ THỐNG
+             =============================================================== -->
+        <section class="slide" data-title="Kiến trúc Một Pipeline Thống nhất" data-notes="FinRAG vận hành như một pipeline hỏi đáp thống nhất gồm 4 giai đoạn tuần tự: (1) Bộ đọc câu hỏi chuẩn hóa (canonical parser) trích xuất mã cổ phiếu, kỳ báo cáo, phạm vi hợp nhất/riêng và chặn sớm các yêu cầu ngoài phạm vi; (2) Tầng lập kế hoạch theo thứ tự ưu tiên độ an toàn — Lớp 0 xử lý 8 chỉ tiêu và tỷ số cốt lõi, Lớp 1–2 xây dựng chương trình xác định trong ngôn ngữ DSL cho phép (allowlisted, không eval/exec) cho 56 dòng doanh nghiệp và 10 chỉ tiêu ngân hàng, còn Lớp 3 (LLM lập kế hoạch bị ràng buộc, mặc định tắt ở bản phát hành) chỉ kích hoạt trong chế độ thử nghiệm khi hai lớp trước từ chối và chỉ được chọn phép toán/chỉ tiêu chứ không sinh số; (3) Bộ thực thi xác định truy xuất dữ kiện sạch (lọc metadata + BM25), quy đổi đơn vị và tính toán kèm vết từng bước; (4) Tầng kiểm chứng độc lập quyết định hiển thị kết quả hoặc chặn theo cơ chế an toàn fail-closed.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">03 · Kiến trúc hệ thống</p>
+              <h2 class="slide-title">Luồng Xử lý Một Pipeline: Hiểu → Lập kế hoạch → Tính → Kiểm chứng</h2>
+            </div>
+            <span class="slide-badge">Kiến trúc đa tầng</span>
+          </header>
+
+          <div class="slide-body">
+            <div class="card" style="padding:20px 22px; flex:1; justify-content:center;">
+              <svg viewBox="0 0 1120 330" width="100%" height="315" role="img" aria-label="Sơ đồ luồng xử lý 4 bước của FinRAG">
+                <defs>
+                  <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+                  </marker>
+                  <marker id="arrB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#1D4ED8"/>
+                  </marker>
+                </defs>
+
+                <!-- Stage 1 -->
+                <rect x="6" y="96" width="178" height="138" rx="12" fill="#0F2744"/>
+                <text x="95" y="130" fill="#93C5FD" font-size="12" font-weight="700" text-anchor="middle">BƯỚC 1</text>
+                <text x="95" y="158" fill="#FFFFFF" font-size="17" font-weight="800" text-anchor="middle">Hiểu câu hỏi</text>
+                <text x="95" y="186" fill="#CBD5E1" font-size="12.5" text-anchor="middle">Mã CK · Năm · Phạm vi</text>
+                <text x="95" y="206" fill="#CBD5E1" font-size="12" text-anchor="middle">(Chặn câu ngoài phạm vi)</text>
+
+                <line x1="184" y1="165" x2="226" y2="165" stroke="#475569" stroke-width="2.2" marker-end="url(#arr)"/>
+
+                <!-- Stage 2 -->
+                <rect x="232" y="10" width="376" height="310" rx="14" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="6 4"/>
+                <text x="420" y="34" fill="#0F2744" font-size="12.5" font-weight="800" text-anchor="middle">BƯỚC 2 · LẬP KẾ HOẠCH THEO ĐỘ AN TOÀN</text>
+
+                <rect x="252" y="48" width="336" height="72" rx="10" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="2"/>
+                <text x="270" y="74" fill="#1D4ED8" font-size="12" font-weight="800">LỚP 0 · CHỈ TIÊU CỐT LÕI</text>
+                <text x="270" y="99" fill="#0F172A" font-size="14" font-weight="600">8 chỉ tiêu &amp; tỷ số tài chính cơ bản</text>
+
+                <line x1="420" y1="120" x2="420" y2="138" stroke="#64748B" stroke-width="1.8" marker-end="url(#arr)"/>
+
+                <rect x="252" y="142" width="336" height="74" rx="10" fill="#FFFFFF" stroke="#059669" stroke-width="2"/>
+                <text x="270" y="168" fill="#065F46" font-size="12" font-weight="800">LỚP 1–2 · CHƯƠNG TRÌNH CHUẨN (KHÔNG LLM)</text>
+                <text x="270" y="193" fill="#0F172A" font-size="14" font-weight="600">56 dòng DN · 10 dòng NH · So sánh &amp; Chuỗi năm</text>
+
+                <line x1="420" y1="216" x2="420" y2="234" stroke="#D97706" stroke-width="1.8" marker-end="url(#arr)"/>
+
+                <rect x="252" y="238" width="336" height="68" rx="10" fill="#FFFBEB" stroke="#D97706" stroke-width="1.8"/>
+                <text x="270" y="264" fill="#92400E" font-size="12" font-weight="800">LỚP 3 · LLM LẬP KẾ HOẠCH (THỬ NGHIỆM — TẮT)</text>
+                <text x="270" y="288" fill="#78350F" font-size="13.5" font-weight="600">Chỉ chọn phép toán + Qua cổng đối chiếu độc lập</text>
+
+                <line x1="608" y1="165" x2="650" y2="165" stroke="#1D4ED8" stroke-width="2.2" marker-end="url(#arrB)"/>
+
+                <!-- Stage 3 -->
+                <rect x="656" y="72" width="204" height="186" rx="12" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="2"/>
+                <text x="758" y="104" fill="#1D4ED8" font-size="12" font-weight="800" text-anchor="middle">BƯỚC 3</text>
+                <text x="758" y="132" fill="#0F2744" font-size="17" font-weight="800" text-anchor="middle">Tính toán Xác định</text>
+                <rect x="674" y="150" width="168" height="40" rx="7" fill="#FFFFFF" stroke="#BFDBFE"/>
+                <text x="758" y="175" fill="#0F172A" font-size="13" font-weight="600" text-anchor="middle">Truy xuất số liệu sạch</text>
+                <rect x="674" y="200" width="168" height="40" rx="7" fill="#FFFFFF" stroke="#BFDBFE"/>
+                <text x="758" y="225" fill="#0F172A" font-size="13" font-weight="600" text-anchor="middle">Quy đổi đơn vị &amp; Thế số</text>
+
+                <line x1="860" y1="165" x2="902" y2="165" stroke="#1D4ED8" stroke-width="2.2" marker-end="url(#arrB)"/>
+
+                <!-- Stage 4 -->
+                <rect x="908" y="64" width="206" height="202" rx="12" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+                <text x="1011" y="96" fill="#065F46" font-size="12" font-weight="800" text-anchor="middle">BƯỚC 4</text>
+                <text x="1011" y="124" fill="#0F2744" font-size="17" font-weight="800" text-anchor="middle">Kiểm chứng Độc lập</text>
+                <text x="1011" y="152" fill="#334155" font-size="13" text-anchor="middle">Đẳng thức kế toán</text>
+                <text x="1011" y="174" fill="#334155" font-size="13" text-anchor="middle">Đối chiếu kỳ so sánh</text>
+                <rect x="926" y="192" width="170" height="58" rx="8" fill="#FFFFFF" stroke="#A7F3D0"/>
+                <text x="1011" y="216" fill="#065F46" font-size="13" font-weight="800" text-anchor="middle">Trả lời kèm nguồn</text>
+                <text x="1011" y="237" fill="#991B1B" font-size="12.5" font-weight="700" text-anchor="middle">hoặc Chặn / Từ chối</text>
+              </svg>
+            </div>
+
+            <div class="grid-3">
+              <div class="card card--subtle" style="padding:12px 16px;">
+                <p><strong>Không phụ thuộc LLM khi chạy chuẩn:</strong> Bản phát hành chạy hoàn toàn cục bộ, độ trễ vài chục đến vài trăm ms.</p>
+              </div>
+              <div class="card card--subtle" style="padding:12px 16px;">
+                <p><strong>Dễ làm thí nghiệm Ablation:</strong> Có thể bật/tắt từng lớp độc lập để đo đúng đóng góp của LLM.</p>
+              </div>
+              <div class="card card--subtle" style="padding:12px 16px;">
+                <p><strong>Cơ chế an toàn (Fail-Closed):</strong> Bất kỳ lỗi kiểm tra trọng yếu nào đều chặn hiển thị con số.</p>
+              </div>
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>Một sản phẩm, một pipeline thống nhất — người dùng không phải tự chọn chế độ</span>
+            <span class="slide-num">04 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 05 · QUẢN TRỊ TIẾN ĐỘ (M0 -> M6)
+             =============================================================== -->
+        <section class="slide" data-title="Quản trị Tiến độ (M0 → M6)" data-notes="Quá trình phát triển được chia thành 7 cột mốc tuần tự từ M0 đến M6 với tiêu chí nghiệm thu riêng cho từng mốc. Bốn mốc nền tảng (M0–M3) đã hoàn tất: M0 kiểm toán dữ liệu và xác lập mức độ phủ nền 14,0%; M1 xây dựng phân giải có kiểu và cơ chế từ chối an toàn, chấm dứt lỗi gán nhầm chỉ tiêu; M2 bổ sung ngữ nghĩa BCTC (đơn vị, loại bảng, số dư đầu năm) và bộ kiểm chứng độc lập; M3 chuẩn hóa hợp đồng vết tính toán và giao diện web 5 tầng. Mốc M4 đã hoàn tất xây dựng toàn bộ tính năng (lớp chương trình doanh nghiệp, 10 chỉ tiêu ngân hàng, lớp LLM thử nghiệm) nhưng chưa vượt qua cổng đánh giá độc lập P5 ngày 14/12/2026. Hai mốc kế tiếp M5 và M6 tập trung vào đánh giá ablation tách nguyên nhân lỗi, xây dựng tập nhãn Gold có người kiểm định và tổng hợp thực nghiệm cho luận văn 2027.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">04 · Quản trị tiến độ</p>
+              <h2 class="slide-title">Tiến độ theo Cột mốc: Đã Xong M0–M3 · Đang tại Cổng M4</h2>
+            </div>
+            <span class="slide-badge slide-badge--warn">4 / 7 mốc hoàn tất</span>
+          </header>
+
+          <div class="slide-body">
+            <!-- Visual Stepper -->
+            <div class="stepper" aria-label="Tiến độ các mốc M0 đến M6">
+              <div class="step-node step-node--done"><div class="step-code">M0 ✓</div><div class="step-name">Đo nền &amp; Audit</div></div>
+              <div class="step-node step-node--done"><div class="step-code">M1 ✓</div><div class="step-name">Phân giải &amp; Từ chối</div></div>
+              <div class="step-node step-node--done"><div class="step-code">M2 ✓</div><div class="step-name">Ngữ nghĩa &amp; Kiểm chứng</div></div>
+              <div class="step-node step-node--done"><div class="step-code">M3 ✓</div><div class="step-name">Truy vết &amp; UI 5 tầng</div></div>
+              <div class="step-node step-node--curr"><div class="step-code">M4 ●</div><div class="step-name">Lớp CT &amp; Cổng P5</div></div>
+              <div class="step-node step-node--next"><div class="step-code">M5–M6 ○</div><div class="step-name">Ablation &amp; Luận văn</div></div>
+            </div>
+
+            <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="ms-cap" style="flex:1;">
+              <table class="data-table">
+                <caption id="ms-cap">Tóm tắt tiến độ các cột mốc dự án FinRAG</caption>
+                <thead>
+                  <tr>
+                    <th style="width:95px;">Cột mốc</th>
+                    <th style="width:240px;">Nội dung trọng tâm</th>
+                    <th style="width:155px;">Trạng thái</th>
+                    <th>Kết quả chính đã đạt được</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th>M0</th>
+                    <td>Đo nền &amp; Kiểm toán dữ liệu</td>
+                    <td><span class="tag tag--ok">XONG AUDIT</span></td>
+                    <td>Xác lập mốc độ phủ ban đầu 14,0%; phát hiện đủ các lỗi dữ liệu &amp; thiếu 22 mã ngân hàng.</td>
+                  </tr>
+                  <tr>
+                    <th>M1</th>
+                    <td>Phân giải câu hỏi &amp; Từ chối an toàn</td>
+                    <td><span class="tag tag--ok">HOÀN TẤT</span></td>
+                    <td>Chuẩn hóa bộ đọc câu hỏi; chấm dứt tình trạng bắt nhầm từ khóa sang sai chỉ tiêu.</td>
+                  </tr>
+                  <tr>
+                    <th>M2</th>
+                    <td>Ngữ nghĩa BCTC &amp; Kiểm chứng độc lập</td>
+                    <td><span class="tag tag--ok">HOÀN TẤT</span></td>
+                    <td>Chuẩn hóa đơn vị, kỳ đầu/cuối năm, loại bảng; bổ sung đồng nhất thức kế toán &amp; đối chiếu đa năm.</td>
+                  </tr>
+                  <tr>
+                    <th>M3</th>
+                    <td>Chuỗi xuất xứ &amp; Giao diện Demo</td>
+                    <td><span class="tag tag--ok">HOÀN TẤT</span></td>
+                    <td>Hoàn thiện hợp đồng vết tính toán và giao diện web Streamlit 5 tầng chạy trực tiếp.</td>
+                  </tr>
+                  <tr>
+                    <th>M4</th>
+                    <td>Lớp chương trình, Ngân hàng &amp; Đo cổng</td>
+                    <td><span class="tag tag--fail">CHƯA ĐẠT CỔNG</span></td>
+                    <td>Xây xong 56 dòng DN, 10 chỉ tiêu Ngân hàng, lớp LLM thử nghiệm; đo độc lập 244 câu còn <strong>3/55 lỗi</strong>.</td>
+                  </tr>
+                  <tr>
+                    <th>M5 – M6</th>
+                    <td>Đánh giá Ablation &amp; Luận văn 2027</td>
+                    <td><span class="tag tag--muted">KẾ HOẠCH</span></td>
+                    <td>Đo tách lỗi từng tầng, bổ sung tập nhãn Gold có người kiểm định và tổng hợp thí nghiệm luận văn.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>Nguyên tắc triển khai: chốt chuẩn từng mốc trước khi chuyển sang giai đoạn tiếp theo</span>
+            <span class="slide-num">05 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 06 · DỰ ÁN HIỆN ĐÃ LÀM ĐƯỢC GÌ?
+             =============================================================== -->
+        <section class="slide" data-title="Năng lực Hệ thống Hiện tại" data-notes="Năng lực hỏi đáp hiện tại được tổ chức thành 3 phân hệ rõ ràng: (1) Nhóm 78 mã theo bố cục TT200/133 hỗ trợ 56 dòng chỉ tiêu (55 dòng có từ khóa người dùng + 1 dòng nội bộ xử lý công ty liên kết mã 252), 8 chỉ tiêu cơ bản và 3 chỉ tiêu dẫn xuất có ghi chú công thức (Nợ vay = 320 + 338, Lợi nhuận thuần hoạt động tài chính = 21 − 22, Tỷ suất LNTT = 50 / Doanh thu thuần), đáp ứng tra cứu 1 năm, tỷ số, tăng trưởng, so sánh 2 công ty (argmax/argmin) và tổng hợp chuỗi nhiều năm (max/min/mean/sum); (2) Nhóm 22 ngân hàng/TCTD theo TT49 hỗ trợ 10 chỉ tiêu cốt lõi trên CĐKT và KQKD, tách riêng hoàn toàn khỏi đường cơ sở và lớp 3; (3) Lớp 3 dùng LLM lập kế hoạch bị ràng buộc trong JSON có kiểm tra chéo (grounding) trước khi chạy, giữ mặc định tắt cho bản phát hành. Các dạng ngoài phạm vi hiện tại (bảng thuyết minh, báo cáo quý, lọc ngưỡng phức tạp, xếp hạng từ 3 công ty trở lên, biểu mẫu chuyên biệt chứng khoán/bảo hiểm, dự báo và tư vấn đầu tư) đều bị từ chối có lý do cụ thể.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">05 · Sản phẩm đang có gì?</p>
+              <h2 class="slide-title">Năng lực Hỏi đáp Hiện tại của FinRAG</h2>
+            </div>
+            <span class="slide-badge slide-badge--ok">Đã xây dựng &amp; chạy ổn định</span>
+          </header>
+
+          <div class="slide-body">
+            <div class="grid-3" style="flex:1;">
+              <div class="card">
+                <span class="tag tag--blue" style="align-self:flex-start;">DOANH NGHIỆP · 78 MÃ</span>
+                <div style="display:flex; align-items:baseline; gap:10px; margin-top:4px;">
+                  <span class="big-num">56</span>
+                  <span style="font-size:15px; font-weight:700; color:var(--navy);">dòng chỉ tiêu BCTC</span>
+                </div>
+                <p>Phủ các chỉ tiêu chính trên CĐKT, KQKD, LCTT, EPS cơ bản và 3 chỉ tiêu suy ra (Nợ vay, LN tài chính thuần, Tỷ suất LNTT).</p>
+                <div class="pill-row">
+                  <span class="chip">Tra cứu 1 năm</span>
+                  <span class="chip">Tỷ số &amp; Tăng trưởng</span>
+                  <span class="chip">So sánh 2 công ty</span>
+                  <span class="chip">Chuỗi nhiều năm (max/min/mean/sum)</span>
+                </div>
+              </div>
+
+              <div class="card card--ok">
+                <span class="tag tag--ok" style="align-self:flex-start;">NGÂN HÀNG · 22 MÃ</span>
+                <div style="display:flex; align-items:baseline; gap:10px; margin-top:4px;">
+                  <span class="big-num">10</span>
+                  <span style="font-size:15px; font-weight:700; color:var(--ok-text);">chỉ tiêu ngân hàng</span>
+                </div>
+                <p>Hỗ trợ riêng 21 ngân hàng thương mại &amp; EVF theo chuẩn Thông tư 49, tự kiểm tra đẳng thức ngân hàng trước khi trả số.</p>
+                <div class="pill-row">
+                  <span class="chip">Tổng tài sản &amp; Nợ</span>
+                  <span class="chip">Cho vay KH &amp; Dự phòng</span>
+                  <span class="chip">Tiền gửi TCTD · TSCĐ</span>
+                  <span class="chip">LNTT · LNST · CP dự phòng</span>
+                </div>
+              </div>
+
+              <div class="card card--warn">
+                <span class="tag tag--warn" style="align-self:flex-start;">LỚP 3 · THÍ NGHIỆM</span>
+                <div style="display:flex; align-items:baseline; gap:10px; margin-top:4px;">
+                  <span class="big-num">LLM</span>
+                  <span style="font-size:15px; font-weight:700; color:var(--warn-text);">lập kế hoạch bị ràng buộc</span>
+                </div>
+                <p>Đã tích hợp hoàn chỉnh với cơ chế khóa đầu ra: LLM chỉ được chọn chỉ tiêu và phép tính, sau đó bị kiểm tra chéo trước khi chạy.</p>
+                <div class="pill-row">
+                  <span class="chip">Không tự viết số</span>
+                  <span class="chip">Có cổng kiểm tra chéo</span>
+                  <span class="chip">Bật/tắt độc lập</span>
+                  <span class="chip">Mặc định TẮT phát hành</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="banner banner--warn">
+              <strong>Những nội dung hệ thống chủ động từ chối (chưa hỗ trợ):</strong> Chi tiết bảng thuyết minh BCTC · Báo cáo quý · Câu hỏi lọc theo ngưỡng phức tạp · Biểu mẫu chứng khoán / bảo hiểm chuyên biệt · Dự báo &amp; tư vấn đầu tư.
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>Cân bằng giữa mở rộng phạm vi trả lời và giữ chặt nguyên tắc không đoán số liệu</span>
+            <span class="slide-num">06 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 07 · CƠ CHẾ KIỂM CHỨNG ĐỘC LẬP (REDESIGNED CLEAN!)
+             =============================================================== -->
+        <section class="slide" data-title="Cơ chế Kiểm chứng Độc lập" data-notes="Tầng kiểm chứng độc lập được thiết kế theo nguyên tắc không chia sẻ điểm mù với bộ suy luận. Trước khi hiển thị kết quả, hệ thống chạy tự động 4 lớp kiểm tra: (1) Đọc lại câu hỏi độc lập để đối chiếu mã cổ phiếu, năm và phạm vi hợp nhất/riêng; (2) Kiểm tra đồng nhất thức kế toán ngay trên cùng báo cáo (doanh nghiệp: 270 = 300 + 400, 270 = 100 + 200, kiểm tra dòng 440; ngân hàng: Tổng tài sản = Tổng nợ & VCSH, Cho vay ròng = Cho vay gộp − Dự phòng, LNST = LNTT + thuế có dấu); (3) Đối chiếu cột so sánh ở báo cáo năm sau để phát hiện số liệu điều chỉnh hồi tố (báo cáo mới nhất thắng kèm cảnh báo); (4) Kiểm tra đơn vị tiền tệ và chặn cờ chất lượng OCR. Ví dụ thực tế trong corpus: cơ chế đẳng thức đã tự động phát hiện và chặn lỗi OCR dịch dòng thuế ở EIB 2020–2021 riêng lẻ cũng như lỗi sai giá trị dòng 440 ở GAS 2015. Mọi phép kiểm đều trả về một trong 4 trạng thái minh bạch (VERIFIED, WARNING, NOT_RUN, REJECTED); phép kiểm không đủ dữ kiện ghi NOT_RUN, tuyệt đối không đánh dấu đạt giả.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">06 · Đảm bảo độ tin cậy</p>
+              <h2 class="slide-title">Cơ chế Kiểm chứng Độc lập: 4 Lớp Kiểm tra &amp; 4 Trạng thái</h2>
+            </div>
+            <span class="slide-badge slide-badge--ok">Tự động chặn số liệu sai</span>
+          </header>
+
+          <div class="slide-body">
+            <div class="grid-2" style="flex:1;">
+              <!-- Left: 4 visual checks -->
+              <div class="card">
+                <h3 class="card-title">4 lớp kiểm tra tự động trước khi trả lời</h3>
+                <div class="feat-list">
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--navy">1</span>
+                    <div>
+                      <strong>Đọc lại câu hỏi độc lập</strong>
+                      <span>Tự đối chiếu lại mã cổ phiếu, năm và phạm vi riêng / hợp nhất.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--navy">2</span>
+                    <div>
+                      <strong>Đồng nhất thức Kế toán</strong>
+                      <span>Doanh nghiệp: <em>Tổng TS = Nợ + VCSH = TSNH + TSDH</em>.<br>Ngân hàng: <em>Cho vay ròng = Gộp − Dự phòng; LNST = LNTT − Thuế</em>.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--navy">3</span>
+                    <div>
+                      <strong>Đối chiếu cột so sánh đa năm</strong>
+                      <span>So khớp với báo cáo năm kế tiếp để phát hiện số liệu điều chỉnh hồi tố.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row">
+                    <span class="feat-icon feat-icon--navy">4</span>
+                    <div>
+                      <strong>Kiểm tra chất lượng &amp; đơn vị</strong>
+                      <span>Tự động chặn dòng dữ liệu gắn cờ lỗi OCR hoặc thiếu đơn vị tiền tệ.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right: 4 clear status badges -->
+              <div class="card card--subtle" style="justify-content:space-between;">
+                <h3 class="card-title">4 trạng thái kết quả minh bạch tới người dùng</h3>
+                <div style="display:flex; flex-direction:column; gap:12px; flex:1; justify-content:center;">
+                  <div class="status-item status-item--ok">
+                    <span class="tag tag--ok">VERIFIED</span>
+                    <div>
+                      <strong style="color:var(--ok-text); font-size:14.5px;">Đạt kiểm tra</strong>
+                      <div style="font-size:13px; color:var(--text-secondary);">Mọi phép kiểm tra trọng yếu đã chạy đều khớp; hiển thị kết quả kèm nguồn.</div>
+                    </div>
+                  </div>
+
+                  <div class="status-item status-item--warn">
+                    <span class="tag tag--warn">WARNING</span>
+                    <div>
+                      <strong style="color:var(--warn-text); font-size:14.5px;">Có lưu ý phương pháp / dữ liệu</strong>
+                      <div style="font-size:13px; color:var(--text-secondary);">Trả số kèm cảnh báo rõ (ví dụ số liệu có điều chỉnh ở năm sau, ROA dùng cuối kỳ).</div>
+                    </div>
+                  </div>
+
+                  <div class="status-item status-item--muted">
+                    <span class="tag tag--muted">NOT_RUN</span>
+                    <div>
+                      <strong style="color:var(--navy); font-size:14.5px;">Không đủ dòng đối chiếu</strong>
+                      <div style="font-size:13px; color:var(--text-secondary);">Báo rõ phép kiểm chưa chạy được — tuyệt đối không hiển thị đạt giả.</div>
+                    </div>
+                  </div>
+
+                  <div class="status-item status-item--fail">
+                    <span class="tag tag--fail">REJECTED</span>
+                    <div>
+                      <strong style="color:var(--fail-text); font-size:14.5px;">Chặn hiển thị con số</strong>
+                      <div style="font-size:13px; color:var(--text-secondary);">Phát hiện sai đẳng thức kế toán hoặc mâu thuẫn dữ liệu → từ chối an toàn.</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>VERIFIED nghĩa là các phép kiểm tra liệt kê đã vượt qua, giúp người dùng tự đối chiếu nhanh thay vì tin mù quáng</span>
+            <span class="slide-num">07 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 08 · GIAO DIỆN 5 TẦNG & DEMO LIVE
+             =============================================================== -->
+        <section class="slide" data-title="Giao diện Sản phẩm 5 Tầng & Demo" data-notes="Giao diện web Streamlit được tổ chức tách biệt hoàn toàn với tầng logic tài chính (chỉ gọi qua FinRAGApplication.ask) và trình bày câu trả lời theo bố cục 5 tầng cố định nhằm tối ưu khả năng tự đối soát của người đọc thay vì dạng hội thoại tự do: (1) Phân giải ý định và các giả định đã áp dụng; (2) Kết quả hiển thị theo định dạng số Việt Nam kèm công thức thế số cụ thể (tách rõ số làm tròn và số nguyên gốc); (3) Bảng kiểm chứng độc lập nhóm theo trạng thái; (4) Dẫn chứng xuất xứ tới mã dòng, tên gốc, trang, bảng và tệp BCTC; (5) Đối soát kỹ thuật gồm lớp thực thi, độ trễ và vết JSON tái lập. Ba kịch bản demo minh họa tương ứng cho 3 nhánh xử lý chính: tăng trưởng doanh thu thuần doanh nghiệp (FPT 2024: +19,44%, VERIFIED), tra cứu chỉ tiêu ngân hàng theo TT49 (Tổng tài sản VCB 2024), và cơ chế từ chối an toàn đối với câu hỏi dự báo ngoài phạm vi.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">07 · Sản phẩm trực quan</p>
+              <h2 class="slide-title">Giao diện Web 5 Tầng — Sẵn sàng Demo Trực tiếp</h2>
+            </div>
+            <span class="slide-badge">Streamlit App</span>
+          </header>
+
+          <div class="slide-body">
+            <div class="grid-2-wide-l" style="flex:1; min-height:0;">
+              <!-- Left: Clean visual mockup -->
+              <div class="mock-window">
+                <div class="mock-bar">
+                  <span>FinRAG · Câu hỏi mẫu: "Tăng trưởng doanh thu thuần của FPT năm 2024"</span>
+                  <span class="tag tag--ok" style="font-size:11px;">VERIFIED</span>
+                </div>
+                <div class="mock-tiers">
+                  <div class="mock-tier mock-tier--blue">
+                    <span class="mock-tier-num">TẦNG 01</span>
+                    <div>
+                      <div class="mock-tier-main">Phân giải ý định &amp; Giả định</div>
+                      <div class="mock-tier-sub">FPT · Năm 2024 vs 2023 · Báo cáo Hợp nhất</div>
+                    </div>
+                    <span class="tag tag--blue">Rõ ràng</span>
+                  </div>
+                  <div class="mock-tier mock-tier--ok">
+                    <span class="mock-tier-num">TẦNG 02</span>
+                    <div>
+                      <div class="mock-tier-main">Kết quả &amp; Công thức thế số: +19,44%</div>
+                      <div class="mock-tier-sub">(62.848,79 − 52.617,90) ÷ 52.617,90 tỷ đồng</div>
+                    </div>
+                    <span class="tag tag--ok">Xác định</span>
+                  </div>
+                  <div class="mock-tier mock-tier--ok">
+                    <span class="mock-tier-num">TẦNG 03</span>
+                    <div>
+                      <div class="mock-tier-main">Bảng Kiểm chứng Độc lập</div>
+                      <div class="mock-tier-sub">Đúng mã CK · Đúng kỳ · Chuẩn hóa đơn vị · Khớp kỳ so sánh</div>
+                    </div>
+                    <span class="tag tag--ok">PASS</span>
+                  </div>
+                  <div class="mock-tier">
+                    <span class="mock-tier-num">TẦNG 04</span>
+                    <div>
+                      <div class="mock-tier-main">Dẫn chứng &amp; Xuất xứ BCTC</div>
+                      <div class="mock-tier-sub">Mã số 10 · Doanh thu thuần · Trang, bảng &amp; tệp BCTC 2024</div>
+                    </div>
+                    <span class="tag tag--muted">Nguồn gốc</span>
+                  </div>
+                  <div class="mock-tier">
+                    <span class="mock-tier-num">TẦNG 05</span>
+                    <div>
+                      <div class="mock-tier-main">Đối soát kỹ thuật &amp; Vết chương trình</div>
+                      <div class="mock-tier-sub">Thời gian xử lý · Lớp thực thi · Dữ liệu JSON tái lập</div>
+                    </div>
+                    <span class="tag tag--muted">Audit</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right: 3 Demo Prompts -->
+              <div class="card card--navy" style="justify-content:space-between;">
+                <div>
+                  <span class="tag tag--blue" style="margin-bottom:10px;">DEMO TRỰC TIẾP (3 PHÚT)</span>
+                  <h3 class="card-title" style="font-size:18px; margin-bottom:14px;">3 kịch bản minh họa</h3>
+                  <div style="display:flex; flex-direction:column; gap:14px;">
+                    <div style="background:rgba(255,255,255,0.08); padding:13px 15px; border-radius:9px; border-left:3px solid #34D399;">
+                      <div style="font-size:11.5px; color:#6EE7B7; font-weight:700;">1. DOANH NGHIỆP CHUẨN</div>
+                      <div style="font-size:14px; color:#FFF; font-weight:600; margin-top:4px;">"Tăng trưởng doanh thu thuần FPT năm 2024"</div>
+                    </div>
+                    <div style="background:rgba(255,255,255,0.08); padding:13px 15px; border-radius:9px; border-left:3px solid #60A5FA;">
+                      <div style="font-size:11.5px; color:#93C5FD; font-weight:700;">2. NGÂN HÀNG (TT49)</div>
+                      <div style="font-size:14px; color:#FFF; font-weight:600; margin-top:4px;">"Tổng tài sản của VCB năm 2024"</div>
+                    </div>
+                    <div style="background:rgba(255,255,255,0.08); padding:13px 15px; border-radius:9px; border-left:3px solid #F87171;">
+                      <div style="font-size:11.5px; color:#FCA5A5; font-weight:700;">3. TỪ CHỐI AN TOÀN</div>
+                      <div style="font-size:14px; color:#FFF; font-weight:600; margin-top:4px;">"Dự báo doanh thu FPT năm 2025"</div>
+                    </div>
+                  </div>
+                </div>
+                <p style="font-size:12.5px; color:#94A3B8; border-top:1px solid rgba(255,255,255,0.14); padding-top:12px;">
+                  Hiển thị hoàn toàn bằng tiếng Việt, định dạng số Việt Nam, tách rõ số làm tròn và số nguyên gốc.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>Thiết kế ưu tiên khả năng đối chiếu của người dùng thay vì giao diện hội thoại thông thường</span>
+            <span class="slide-num">08 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 09 · TIẾN TRIỂN TRÊN TẬP PHÁT TRIỂN
+             =============================================================== -->
+        <section class="slide" data-title="Tiến triển trên Tập Phát triển" data-notes="Trên 766 câu hỏi thuộc tập phát triển (đã loại trừ hoàn toàn 246 câu niêm phong), tỷ lệ câu hỏi được hệ thống trả lời (độ phủ) tăng liên tục qua các giai đoạn: 14,0% ở mốc nền M0 (142/1.012 trước khi tách tập niêm phong) → 14,5% đầu M4 (111/766) → 18,4% sau mở rộng dòng doanh nghiệp (141/766) → 21,7% sau đa kỳ và chỉ tiêu dẫn xuất (166/766) → 25,5% sau tích hợp ngân hàng pha 2 (195/766, khoảng tin cậy Wilson 95%: 22,5%–28,7%) khi tắt Lớp 3, và 25,8% (198/766, thêm 3 câu hiệu số hai công ty) khi bật Lớp 3. Bộ kiểm thử tự động đạt 1.986 pass, 0 fail, 3 skip (các bài test symlink phụ thuộc hệ điều hành Windows); bộ kiểm tra hồi quy Silver v2 đạt 147/148 với 0 câu sai được xác minh ở cả hai chế độ (1 ca trượt là câu 617 bị hệ thống chặn REJECTED đúng do lỗi OCR dòng 440 GAS 2015). Lưu ý phương pháp luận: các con số trên phản ánh độ phủ và tính ổn định chống hồi quy (nhãn Silver do agent tạo, chưa có người kiểm định, có 24 nhãn rà từ đầu ra hệ thống), không phải độ chính xác tổng quát trên dữ liệu mới.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">08 · Kết quả trên tập phát triển (766 câu)</p>
+              <h2 class="slide-title">Độ phủ Tăng Gần Gấp Đôi (14,0% → 25,8%) &amp; Kiểm thử Ổn định</h2>
+            </div>
+            <span class="slide-badge">Độ phủ ≠ Độ chính xác</span>
+          </header>
+
+          <div class="slide-body">
+            <div class="grid-2-wide-l" style="flex:1; min-height:0;">
+              <div class="card" style="justify-content:center;">
+                <h3 class="card-title">Tiến triển tỷ lệ câu hỏi được trả lời qua các đợt phát triển</h3>
+                <svg viewBox="0 0 680 310" width="100%" height="300" role="img" aria-label="Biểu đồ cột độ phủ tăng từ 14,0% lên 25,8%">
+                  <g stroke="#E2E8F0" stroke-width="1">
+                    <line x1="48" y1="242" x2="660" y2="242"/>
+                    <line x1="48" y1="176" x2="660" y2="176" stroke-dasharray="4 4"/>
+                    <line x1="48" y1="110" x2="660" y2="110" stroke-dasharray="4 4"/>
+                    <line x1="48" y1="44" x2="660" y2="44" stroke-dasharray="4 4"/>
+                  </g>
+                  <g font-size="11.5" fill="#64748B" text-anchor="end">
+                    <text x="40" y="246">0%</text>
+                    <text x="40" y="180">10%</text>
+                    <text x="40" y="114">20%</text>
+                    <text x="40" y="48">30%</text>
+                  </g>
+
+                  <!-- 1% = 6.6px, baseline y = 242 -->
+                  <rect x="68" y="149.6" width="72" height="92.4" rx="6" fill="#94A3B8"/>
+                  <text x="104" y="140" font-size="13.5" font-weight="800" fill="#475569" text-anchor="middle">14,0%</text>
+                  <text x="104" y="263" font-size="12" font-weight="700" fill="#0F2744" text-anchor="middle">M0 Nền</text>
+                  <text x="104" y="279" font-size="10.5" fill="#64748B" text-anchor="middle">142/1.012*</text>
+
+                  <rect x="168" y="146.3" width="72" height="95.7" rx="6" fill="#60A5FA"/>
+                  <text x="204" y="137" font-size="13.5" font-weight="800" fill="#1E40AF" text-anchor="middle">14,5%</text>
+                  <text x="204" y="263" font-size="12" font-weight="700" fill="#0F2744" text-anchor="middle">M4 Ban đầu</text>
+                  <text x="204" y="279" font-size="10.5" fill="#64748B" text-anchor="middle">111/766</text>
+
+                  <rect x="268" y="120.6" width="72" height="121.4" rx="6" fill="#3B82F6"/>
+                  <text x="304" y="111" font-size="13.5" font-weight="800" fill="#1D4ED8" text-anchor="middle">18,4%</text>
+                  <text x="304" y="263" font-size="12" font-weight="700" fill="#0F2744" text-anchor="middle">Mở rộng DN</text>
+                  <text x="304" y="279" font-size="10.5" fill="#64748B" text-anchor="middle">141/766</text>
+
+                  <rect x="368" y="98.8" width="72" height="143.2" rx="6" fill="#2563EB"/>
+                  <text x="404" y="89" font-size="13.5" font-weight="800" fill="#1D4ED8" text-anchor="middle">21,7%</text>
+                  <text x="404" y="263" font-size="12" font-weight="700" fill="#0F2744" text-anchor="middle">Đa kỳ &amp; Suy ra</text>
+                  <text x="404" y="279" font-size="10.5" fill="#64748B" text-anchor="middle">166/766</text>
+
+                  <rect x="468" y="73.7" width="72" height="168.3" rx="6" fill="#0F2744"/>
+                  <text x="504" y="64" font-size="13.5" font-weight="800" fill="#0F2744" text-anchor="middle">25,5%</text>
+                  <text x="504" y="263" font-size="12" font-weight="700" fill="#0F2744" text-anchor="middle">+ Ngân hàng</text>
+                  <text x="504" y="279" font-size="10.5" fill="#64748B" text-anchor="middle">195/766 (Tắt L3)</text>
+
+                  <rect x="568" y="71.7" width="72" height="170.3" rx="6" fill="#059669"/>
+                  <text x="604" y="62" font-size="13.5" font-weight="800" fill="#065F46" text-anchor="middle">25,8%</text>
+                  <text x="604" y="263" font-size="12" font-weight="700" fill="#065F46" text-anchor="middle">+ LLM Lớp 3</text>
+                  <text x="604" y="279" font-size="10.5" fill="#065F46" text-anchor="middle">198/766 (+3 câu)</text>
+
+                  <text x="48" y="302" font-size="11" fill="#64748B">*M0 đo trên 1.012 câu trước khi tách 246 câu niêm phong. Khoảng tin cậy Wilson 95% của 25,5%: 22,5%–28,7%.</text>
+                </svg>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:14px;">
+                <div class="kpi-card kpi-card--ok">
+                  <div class="kpi-label">Kiểm thử tự động toàn hệ thống</div>
+                  <div class="kpi-value">1.986 pass</div>
+                  <div class="kpi-sub">0 fail · 3 skip (kiểm thử đặc thù hệ điều hành)</div>
+                </div>
+
+                <div class="kpi-card">
+                  <div class="kpi-label">Bộ kiểm tra hồi quy Silver v2</div>
+                  <div class="kpi-value">147 / 148</div>
+                  <div class="kpi-sub"><strong>0 câu sai được xác minh</strong> (tắt &amp; bật Lớp 3)</div>
+                </div>
+
+                <div class="card card--warn" style="flex:1; justify-content:center;">
+                  <h3 class="card-title">Ghi chú trung thực</h3>
+                  <p>Các bộ kiểm tra tự tạo (30 ca suy luận, 60 ca kiểm chứng biến đổi, Silver v2) chỉ dùng để <strong>chống hồi quy</strong>, chưa phải độ chính xác tổng quát. Nhãn Silver do agent lập, chưa có người kiểm định.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>Tất cả 246 câu niêm phong đều được tách khỏi quá trình phát triển ngay từ đầu M4</span>
+            <span class="slide-num">09 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 10 · ĐÁNH GIÁ ĐỘC LẬP TRÊN TẬP NIÊM PHONG (HOLDOUT V1)
+             =============================================================== -->
+        <section class="slide" data-title="Kết quả Đo Độc lập (Holdout v1 · 244 câu)" data-notes="Quy trình đánh giá độc lập Holdout v1 tuân thủ nghiêm ngặt 4 bước: khóa 246 câu trước khi viết mã M4, đóng băng mã nguồn tại tag p5-freeze trước khi gán nhãn, trích toán hạng từ trang OCR gốc và tính đáp án bằng kịch bản độc lập không dùng mã nguồn suy luận của FinRAG, sau đó chạy đo tổng hợp đúng một lần ngày 14/12/2026 trên 244 câu (đã loại câu 3 và câu 5 bị lộ sớm; nhãn do agent tạo, chưa có người kiểm định). Kết quả giữa cấu hình tắt và bật LLM Lớp 3 hoàn toàn giống nhau: 55/244 câu được trả lời (22,5%, Wilson 95%: 17,8%–28,2%), 52 câu an toàn, 3/55 câu sai nhưng vẫn đạt trạng thái xác minh (5,5%, cận trên Wilson 95%: 14,9%), 187/242 câu từ chối thừa và 2 câu từ chối đúng. Cổng M4 chưa đạt vì hai lý do đồng thời: (1) tồn tại 3 lỗi thật ở tầng nền (đều thuộc nhóm tra cứu một số liệu, vi phạm quy tắc phát hành P5.1), và (2) cỡ mẫu trả lời còn nhỏ (ngay cả khi sai 0 câu, cần tối thiểu 73 câu được trả lời để cận trên Wilson 95% nhỏ hơn hoặc bằng 5%). Quyết định P5.6 ngày 15/12/2026 giữ Lớp 3 tắt cho bản phát hành và không xem kết quả từng câu của Holdout v1 để bảo toàn tính khách quan.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">09 · Đánh giá độc lập (14–15/12/2026)</p>
+              <h2 class="slide-title">Kết quả Tập Niêm phong (244 câu): Cổng M4 Chưa Đạt</h2>
+            </div>
+            <span class="slide-badge slide-badge--fail">Cổng M4: CHƯA ĐẠT · Lớp 3 TẮT</span>
+          </header>
+
+          <div class="slide-body" style="gap:14px;">
+            <!-- 4-step seal ribbon -->
+            <div class="ribbon-4">
+              <div class="ribbon-step"><span class="ribbon-num">1</span>Khóa 246 câu (đo 244)</div>
+              <div class="ribbon-step"><span class="ribbon-num">2</span>Đóng băng mã nguồn</div>
+              <div class="ribbon-step"><span class="ribbon-num">3</span>Gán nhãn độc lập từ OCR</div>
+              <div class="ribbon-step"><span class="ribbon-num">4</span>Chạy đo đúng 1 lần</div>
+            </div>
+
+            <div class="grid-4">
+              <div class="kpi-card">
+                <div class="kpi-label">Được trả lời</div>
+                <div class="kpi-value">55 / 244</div>
+                <div class="kpi-sub">22,5% (Wilson: 17,8%–28,2%)</div>
+              </div>
+              <div class="kpi-card kpi-card--ok">
+                <div class="kpi-label">Trả lời an toàn</div>
+                <div class="kpi-value">52 / 244</div>
+                <div class="kpi-sub">94,5% trong số câu đã trả lời</div>
+              </div>
+              <div class="kpi-card kpi-card--fail">
+                <div class="kpi-label">Sai vẫn xác minh</div>
+                <div class="kpi-value">3 / 55</div>
+                <div class="kpi-sub">5,5% · Cận trên Wilson: <strong>14,9%</strong></div>
+              </div>
+              <div class="kpi-card kpi-card--warn">
+                <div class="kpi-label">Tác động của LLM Lớp 3</div>
+                <div class="kpi-value">+0 câu</div>
+                <div class="kpi-sub">Y hệt bản tắt LLM (52 an toàn)</div>
+              </div>
+            </div>
+
+            <div class="grid-2-wide-l" style="flex:1; min-height:0;">
+              <div class="card" style="justify-content:center;">
+                <h3 class="card-title">So sánh Tắt / Bật LLM Lớp 3 trên 244 câu &amp; Ngưỡng an toàn 5%</h3>
+                <svg viewBox="0 0 680 185" width="100%" height="180" role="img" aria-label="Biểu đồ kết quả holdout v1 và cận trên Wilson 14,9%">
+                  <text x="0" y="18" font-size="13" font-weight="700" fill="#0F2744">Tắt LLM (Lớp 0–2) và Bật LLM (Lớp 0–3): Kết quả giống hệt nhau</text>
+                  <rect x="0" y="28" width="144" height="36" rx="5" fill="#059669"/>
+                  <rect x="147" y="28" width="18" height="36" rx="4" fill="#DC2626"/>
+                  <rect x="168" y="28" width="12" height="36" rx="4" fill="#1D4ED8"/>
+                  <rect x="183" y="28" width="485" height="36" rx="5" fill="#CBD5E1"/>
+                  <text x="72" y="51" font-size="12.5" font-weight="700" fill="#FFF" text-anchor="middle">An toàn: 52</text>
+                  <text x="156" y="51" font-size="12" font-weight="800" fill="#FFF" text-anchor="middle">3</text>
+                  <text x="425" y="51" font-size="12.5" font-weight="700" fill="#334155" text-anchor="middle">Từ chối thừa: 187 / 242 (77,3%) · Từ chối đúng: 2</text>
+
+                  <text x="0" y="106" font-size="13" font-weight="700" fill="#991B1B">Tỷ lệ sai vẫn xác minh (3/55 = 5,5%) so với mục tiêu cổng &lt; 5% (Wilson 95%)</text>
+                  <rect x="0" y="118" width="668" height="28" rx="5" fill="#F1F5F9" stroke="#E2E8F0"/>
+                  <!-- 0..20% scale => 1% = 33.4px -->
+                  <rect x="0" y="118" width="183.7" height="28" rx="5" fill="#DC2626"/>
+                  <rect x="183.7" y="118" width="314" height="28" fill="rgba(220,38,38,0.22)"/>
+                  <line x1="167" y1="112" x2="167" y2="152" stroke="#0F2744" stroke-width="2.2" stroke-dasharray="4 3"/>
+                  <text x="92" y="137" font-size="12" font-weight="700" fill="#FFF" text-anchor="middle">5,5% (3/55)</text>
+                  <text x="167" y="169" font-size="11.5" font-weight="700" fill="#0F2744" text-anchor="middle">Ngưỡng 5%</text>
+                  <text x="498" y="169" font-size="11.5" font-weight="700" fill="#991B1B" text-anchor="middle">Cận trên Wilson 14,9%</text>
+                </svg>
+              </div>
+
+              <div class="card card--fail" style="justify-content:center; gap:12px;">
+                <h3 class="card-title">3 kết luận rút ra</h3>
+                <p><strong>1. Lỗi ở tầng nền:</strong> Cả 3 câu sai đều thuộc nhóm tra cứu 1 số liệu, xảy ra ngay cả khi tắt LLM.</p>
+                <p><strong>2. Lớp 3 chưa tăng độ phủ an toàn:</strong> Giữ tắt ở bản phát hành, mở ra bài toán nghiên cứu ablation cho M5–M6.</p>
+                <p><strong>3. Giữ nguyên tính sạch:</strong> Không đọc kết quả từng câu của tập niêm phong để "vá riêng".</p>
+              </div>
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>Minh bạch khoa học: Nhãn tập niêm phong do agent lập từ trang OCR gốc, chưa có người kiểm định (loại 2 câu lộ sớm)</span>
+            <span class="slide-num">10 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 11 · BÀI HỌC & LỘ TRÌNH TIẾP THEO
+             =============================================================== -->
+        <section class="slide" data-title="Khắc phục & Lộ trình tới Luận văn 2027" data-notes="Không kiểm tra kết quả từng câu của tập niêm phong, quá trình rà soát nhóm câu tra cứu một số liệu trên tập phát triển đã tái hiện được hai lớp lỗ hổng ở tầng nền: (1) K54 — mâu thuẫn phạm vi Hợp nhất/Riêng giữa siêu dữ liệu tên tệp và tiêu đề biểu mẫu in thực tế trong trang OCR (hướng xử lý: đối chiếu tiêu đề biểu mẫu gốc và cách ly/chặn khi mâu thuẫn); (2) K50 — trả lời nhầm chỉ tiêu tổng cho các câu hỏi có định ngữ thu hẹp ngoài phạm vi hỗ trợ như doanh thu một mặt hàng hoặc lợi nhuận cổ đông công ty mẹ (hướng xử lý: từ chối tường minh khi xuất hiện định ngữ thu hẹp chưa hỗ trợ). Cập nhật tới ngày 16/12/2026, cả hai nhánh sửa lỗi K54 và K50 đã hoàn thiện mã nguồn, chạy kiểm thử hồi quy và qua rà soát độc lập, sẵn sàng chốt gộp trước khi bước sang lộ trình M5 (đo ablation theo cấu hình oracle-bindings/oracle-facts/full-pipeline và xây tập nhãn Gold có người kiểm định) và M6 (đối sánh định lượng hệ xác định với LLM lập kế hoạch cho luận văn 2027).">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">10 · Hướng xử lý &amp; Kế hoạch</p>
+              <h2 class="slide-title">2 Lỗ hổng Nền Cần Vá &amp; Lộ trình tới Luận văn 2027</h2>
+            </div>
+            <span class="slide-badge">3 chặng tiếp theo</span>
+          </header>
+
+          <div class="slide-body">
+            <div class="grid-2" style="flex:1;">
+              <!-- Left: 2 Root Causes found on Dev set -->
+              <div class="card">
+                <h3 class="card-title">2 lớp lỗi nền đã tái hiện trên tập phát triển</h3>
+                <div class="feat-list">
+                  <div class="feat-row" style="border-left:4px solid var(--fail-bar);">
+                    <span class="feat-icon feat-icon--fail">1</span>
+                    <div>
+                      <strong>Mâu thuẫn phạm vi Hợp nhất / Riêng</strong>
+                      <span>Tệp đặt tên là báo cáo <em>riêng</em> nhưng trang OCR bên trong thực chất in biểu mẫu <em>hợp nhất</em>.<br>
+                      <strong style="display:inline; color:var(--ok-text);">→ Cách sửa:</strong> Đối chiếu tiêu đề biểu mẫu trên trang gốc; mâu thuẫn thì chặn trả lời.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row" style="border-left:4px solid var(--warn-bar);">
+                    <span class="feat-icon feat-icon--blue">2</span>
+                    <div>
+                      <strong>Trả lời nhầm chỉ tiêu tổng cho câu hỏi hẹp</strong>
+                      <span>Câu hỏi hỏi <em>doanh thu 1 sản phẩm</em> hoặc <em>lợi nhuận cổ đông công ty mẹ</em> nhưng lấy nhầm tổng doanh thu / tổng LNST.<br>
+                      <strong style="display:inline; color:var(--ok-text);">→ Cách sửa:</strong> Từ chối rõ khi câu hỏi có định ngữ thu hẹp ngoài phạm vi hỗ trợ.</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="banner banner--ok" style="font-size:13px;">
+                  <strong>Cập nhật 16/12:</strong> Đã hoàn thiện bản sửa, kiểm thử hồi quy và rà soát độc lập cho cả K54 (phạm vi) &amp; K50 (định ngữ hẹp) trên nhánh riêng, sẵn sàng chốt gộp.
+                </div>
+              </div>
+
+              <!-- Right: 3-stage roadmap -->
+              <div class="card card--subtle">
+                <h3 class="card-title">Lộ trình 3 chặng tiếp theo</h3>
+                <div class="feat-list">
+                  <div class="feat-row" style="border-left:4px solid var(--fail-bar);">
+                    <span class="feat-icon feat-icon--navy">1</span>
+                    <div>
+                      <strong>Ngắn hạn · Vá 2 lỗ hổng nền</strong>
+                      <span>Sửa triệt để lỗi phạm vi &amp; đại lượng hẹp, tăng cường kiểm chứng độc lập và chạy lại toàn bộ hồi quy tập phát triển.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row" style="border-left:4px solid var(--blue);">
+                    <span class="feat-icon feat-icon--blue">2</span>
+                    <div>
+                      <strong>Trung hạn (M5) · Bộ đánh giá &amp; Ablation</strong>
+                      <span>Đo tách lỗi theo từng tầng (hiểu câu hỏi vs lấy số liệu vs tính toán) và bổ sung <strong>nhãn Gold có người kiểm định</strong>.</span>
+                    </div>
+                  </div>
+                  <div class="feat-row" style="border-left:4px solid var(--ok-bar);">
+                    <span class="feat-icon feat-icon--ok">3</span>
+                    <div>
+                      <strong>Hoàn thiện (M6) · Thí nghiệm &amp; Luận văn 2027</strong>
+                      <span>So sánh hệ xác định vs LLM lập kế hoạch (độ phủ, an toàn, chi phí) và đóng gói bộ thí nghiệm tái lập cho luận văn.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>Ưu tiên xử lý dứt điểm lỗi nền trước khi chạy toàn bộ bảng số liệu ablation cho M5</span>
+            <span class="slide-num">11 / 12</span>
+          </footer>
+        </section>
+
+        <!-- ===============================================================
+             SLIDE 12 · 3 ĐIỂM DỰ KIẾN TIẾP THEO
+             =============================================================== -->
+        <section class="slide" data-title="3 Điểm Dự kiến Tiếp theo" data-notes="Ba hạng mục dự kiến triển khai khi bước vào giai đoạn đánh giá M5 và định hình luận văn 2027: (1) Xây dựng tập nhãn Gold khoảng 50–100 câu (có thể mở rộng lên 150–200 câu) với kiểm định chéo từ người có nền tảng kế toán nhằm thay thế vai trò chỉ kiểm tra hồi quy của nhãn Silver; (2) Thiết lập tập đánh giá độc lập mới sau khi 1.012 câu ViFinQA đã dùng hết, bằng cách biên soạn thêm câu hỏi trên các BCTC mới chưa nằm trong tập phát triển và kết hợp bộ dữ liệu ngoài ViNumQA cho bài toán lập luận số học; (3) Tập trung trọng tâm nghiên cứu của luận văn vào trục Kiểm chứng kế toán độc lập và Ablation so sánh hệ xác định với LLM lập kế hoạch (độ phủ an toàn, tỷ lệ sai vẫn xác minh, độ trễ, chi phí), xem xét mở rộng sang bảng thuyết minh hoặc sinh báo cáo tài chính có kiểm chứng ở bước tiếp theo. Sau phần trình bày là demo trực tiếp 3 tình huống trên giao diện Streamlit.">
+          <header class="slide-header">
+            <div>
+              <p class="slide-kicker">11 · Định hướng triển khai</p>
+              <h2 class="slide-title">3 Điểm Dự kiến Tiếp theo</h2>
+            </div>
+            <span class="slide-badge">Kế hoạch bước vào M5</span>
+          </header>
+
+          <div class="slide-body">
+            <div class="grid-3" style="flex:1;">
+              <div class="decision-card">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span class="decision-num">1</span>
+                  <h3 class="card-title">Tập nhãn Gold có người kiểm định</h3>
+                </div>
+                <p>Các bộ nhãn đánh giá hiện tại đều do agent lập từ trang OCR gốc, chưa có người kiểm định.</p>
+                <div class="card card--blue" style="padding:13px 15px; margin-top:auto;">
+                  <strong style="color:var(--blue); font-size:13px;">DỰ KIẾN</strong>
+                  <p style="color:var(--text-primary); margin-top:4px;">Xây dựng tập Gold <strong>50–100 câu</strong> có người có chuyên môn kế toán kiểm tra chéo (mở rộng lên <strong>150–200 câu</strong> nếu đủ nguồn lực).</p>
+                </div>
+              </div>
+
+              <div class="decision-card">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span class="decision-num">2</span>
+                  <h3 class="card-title">Tập đánh giá độc lập mới</h3>
+                </div>
+                <p>Toàn bộ 1.012 câu ViFinQA đã dùng hết (766 tập phát triển + 246 tập niêm phong v1).</p>
+                <div class="card card--blue" style="padding:13px 15px; margin-top:auto;">
+                  <strong style="color:var(--blue); font-size:13px;">DỰ KIẾN</strong>
+                  <p style="color:var(--text-primary); margin-top:4px;"><strong>Biên soạn tập câu hỏi mới</strong> trên báo cáo chưa dùng, kết hợp <strong>bộ ngoài (ViNumQA)</strong> riêng cho đánh giá lập luận số học.</p>
+                </div>
+              </div>
+
+              <div class="decision-card">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span class="decision-num">3</span>
+                  <h3 class="card-title">Trọng tâm Luận văn 2027</h3>
+                </div>
+                <p>Độ phủ hiện đạt 22,5%–25,8% do chủ động từ chối bảng thuyết minh và câu hỏi phức tạp.</p>
+                <div class="card card--blue" style="padding:13px 15px; margin-top:auto;">
+                  <strong style="color:var(--blue); font-size:13px;">DỰ KIẾN</strong>
+                  <p style="color:var(--text-primary); margin-top:4px;">Ưu tiên đào sâu trục <strong>Kiểm chứng kế toán &amp; Ablation (Xác định vs LLM)</strong>; mở rộng <strong>Bảng thuyết minh</strong> ở bước kế tiếp.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="card card--navy" style="flex-direction:row; align-items:center; justify-content:space-between; padding:15px 24px;">
+              <div>
+                <strong style="color:#FFFFFF; font-size:16px;">Cảm ơn thầy đã lắng nghe!</strong>
+                <span style="color:#CBD5E1; font-size:14px; margin-left:12px;">Chuyển sang Demo trực tiếp trên giao diện Streamlit &amp; trao đổi góp ý.</span>
+              </div>
+              <span style="font-family:var(--font-mono); color:#93C5FD; font-size:13px;">FinRAG · 15/12/2026</span>
+            </div>
+          </div>
+
+          <footer class="slide-footer">
+            <span>Phím tắt: ← / → chuyển slide · N ghi chú thuyết trình · G mục lục · F toàn màn hình · P xuất PDF 16:9</span>
+            <span class="slide-num">12 / 12</span>
+          </footer>
+        </section>
+
+      </div>
+    </main>
+
+    <aside class="notes-panel" id="notesPanel" aria-live="polite">
+      <strong>Ghi chú thuyết trình:</strong> <span id="notesText"></span>
+    </aside>
+
+    <nav class="hud" aria-label="Điều khiển trình chiếu">
+      <div class="hud-group">
+        <button type="button" class="hud-btn" id="prevBtn" aria-label="Slide trước">← Trước</button>
+        <button type="button" class="hud-btn hud-counter" id="overviewBtn" command="show-modal" commandfor="overviewDialog" title="Mở mục lục slide (G)">01 / 12</button>
+        <button type="button" class="hud-btn" id="nextBtn" aria-label="Slide tiếp theo">Tiếp →</button>
+      </div>
+      <div class="hud-hint" id="slideTitleHint">Trang bìa — FinRAG</div>
+      <div class="hud-group">
+        <button type="button" class="hud-btn" id="notesBtn" aria-pressed="false" title="Bật/tắt ghi chú thuyết trình (N)">Ghi chú (N)</button>
+        <button type="button" class="hud-btn" id="printBtn" title="In hoặc lưu thành PDF 16:9 (P)">Xuất PDF (P)</button>
+        <button type="button" class="hud-btn" id="fsBtn" title="Toàn màn hình (F)">Toàn màn hình (F)</button>
+      </div>
+    </nav>
+  </div>
+
+  <dialog id="overviewDialog" class="overview-dialog" closedby="any" aria-labelledby="overviewTitle">
+    <div class="overview-header">
+      <h1 id="overviewTitle">Mục lục Bản trình bày (12 Slides)</h1>
+      <form method="dialog">
+        <button type="submit" class="hud-btn" autofocus>Đóng (Esc)</button>
+      </form>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </dialog>
+
+  <script>
+    (() => {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      const stage = document.getElementById('stage');
+      const viewport = document.getElementById('slideViewport');
+      const progressFill = document.getElementById('progressFill');
+      const overviewBtn = document.getElementById('overviewBtn');
+      const slideTitleHint = document.getElementById('slideTitleHint');
+      const notesPanel = document.getElementById('notesPanel');
+      const notesText = document.getElementById('notesText');
+      const notesBtn = document.getElementById('notesBtn');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const printBtn = document.getElementById('printBtn');
+      const fsBtn = document.getElementById('fsBtn');
+      const overviewDialog = document.getElementById('overviewDialog');
+      const overviewGrid = document.getElementById('overviewGrid');
+
+      let current = 0;
+
+      const hashMatch = location.hash.match(/^#slide-(\d+)$/);
+      if (hashMatch) {
+        const idx = parseInt(hashMatch[1], 10) - 1;
+        if (idx >= 0 && idx < total) current = idx;
+      }
+
+      slides.forEach((slide, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'overview-item';
+        btn.innerHTML =
+          `<span class="overview-item-num">SLIDE ${String(idx + 1).padStart(2, '0')}</span>` +
+          `<span class="overview-item-title">${slide.dataset.title || ''}</span>`;
+        btn.addEventListener('click', () => {
+          goTo(idx);
+          overviewDialog.close();
+        });
+        overviewGrid.appendChild(btn);
+      });
+
+      function scaleStage() {
+        const availW = Math.max(320, stage.clientWidth - 36);
+        const availH = Math.max(180, stage.clientHeight - 24);
+        const scale = Math.min(availW / 1280, availH / 720, 1.35);
+        viewport.style.transform = `scale(${scale})`;
+      }
+
+      function render() {
+        slides.forEach((s, i) => s.classList.toggle('is-active', i === current));
+        overviewBtn.textContent = `${String(current + 1).padStart(2, '0')} / ${String(total).padStart(2, '0')}`;
+        slideTitleHint.textContent = slides[current].dataset.title || '';
+        notesText.textContent = slides[current].dataset.notes || '';
+        progressFill.style.width = `${((current + 1) / total) * 100}%`;
+        prevBtn.disabled = current === 0;
+        nextBtn.disabled = current === total - 1;
+
+        overviewGrid.querySelectorAll('.overview-item').forEach((item, i) => {
+          item.classList.toggle('is-current', i === current);
+        });
+
+        history.replaceState(null, '', `#slide-${current + 1}`);
+      }
+
+      function goTo(idx) {
+        current = Math.max(0, Math.min(total - 1, idx));
+        render();
+      }
+
+      function toggleNotes() {
+        const open = notesPanel.classList.toggle('is-open');
+        notesBtn.setAttribute('aria-pressed', String(open));
+        requestAnimationFrame(scaleStage);
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      prevBtn.addEventListener('click', () => goTo(current - 1));
+      nextBtn.addEventListener('click', () => goTo(current + 1));
+      notesBtn.addEventListener('click', toggleNotes);
+      printBtn.addEventListener('click', () => window.print());
+      fsBtn.addEventListener('click', toggleFullscreen);
+
+      if (!('commandForElement' in HTMLButtonElement.prototype)) {
+        overviewBtn.addEventListener('click', () => overviewDialog.showModal());
+      }
+
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e, dialog) => {
+          const r = dialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        overviewDialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, overviewDialog); });
+        overviewDialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, overviewDialog)) overviewDialog.close(); });
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (overviewDialog.open || e.metaKey || e.ctrlKey || e.altKey) return;
+        switch (e.key) {
+          case 'ArrowRight':
+          case 'PageDown':
+          case ' ':
+            e.preventDefault(); goTo(current + 1); break;
+          case 'ArrowLeft':
+          case 'PageUp':
+            e.preventDefault(); goTo(current - 1); break;
+          case 'Home':
+            e.preventDefault(); goTo(0); break;
+          case 'End':
+            e.preventDefault(); goTo(total - 1); break;
+          case 'n': case 'N':
+            e.preventDefault(); toggleNotes(); break;
+          case 'g': case 'G':
+            e.preventDefault(); overviewDialog.showModal(); break;
+          case 'f': case 'F':
+            e.preventDefault(); toggleFullscreen(); break;
+          case 'p': case 'P':
+            e.preventDefault(); window.print(); break;
+        }
+      });
+
+      new ResizeObserver(scaleStage).observe(stage);
+      window.addEventListener('resize', scaleStage);
+
+      render();
+      scaleStage();
+    })();
+  </script>
+</body>
+</html>

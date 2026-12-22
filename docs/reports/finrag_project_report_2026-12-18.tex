@@ -1,0 +1,913 @@
+% !TEX program = pdflatex
+% ============================================================================
+% BAO CAO HOC PHAN DU AN -- FINRAG
+% Bien dich bang pdfLaTeX tren Overleaf (TeX Live 2023/2024/2025)
+% Tai ca 2 tep finrag_project_report_2026-12-18.tex va logo_uet.png vao cung thu muc
+% ============================================================================
+
+\documentclass[12pt,a4paper]{article}
+
+% --- Ma hoa tieng Viet cho pdfLaTeX ---
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{tgpagella}
+
+% --- Bo cuc trang va gian dong ---
+\usepackage[a4paper, left=3.0cm, right=2.5cm, top=2.5cm, bottom=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parindent}{1.0cm}
+\setlength{\parskip}{0.35em}
+
+% --- Toan hoc, bang bieu, danh sach, lien ket ---
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{tocloft}
+\usepackage{titlesec}
+\usepackage{url}
+\usepackage[unicode, hidelinks]{hyperref}
+
+% --- Do hoa vector TikZ va PGFPlots ---
+\usepackage{tikz}
+\usetikzlibrary{babel, arrows.meta, positioning, shapes.geometric, fit, calc, backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% --- Bang mau hoc thuat ---
+\definecolor{uetblue}{HTML}{164E94}
+\definecolor{finnavy}{HTML}{0F2744}
+\definecolor{finblue}{HTML}{1D4ED8}
+\definecolor{finbluebg}{HTML}{EFF6FF}
+\definecolor{finteal}{HTML}{0D9488}
+\definecolor{finok}{HTML}{059669}
+\definecolor{finokbg}{HTML}{ECFDF5}
+\definecolor{finwarn}{HTML}{D97706}
+\definecolor{finwarnbg}{HTML}{FFFBEB}
+\definecolor{finfail}{HTML}{DC2626}
+\definecolor{finfailbg}{HTML}{FEF2F2}
+\definecolor{finslate}{HTML}{475569}
+\definecolor{fingraybg}{HTML}{F8FAFC}
+\definecolor{fingrayln}{HTML}{CBD5E1}
+
+% --- Dinh dang tieu de chuong va muc ---
+\titleformat{\section}
+  {\normalfont\Large\bfseries}{\thesection.}{0.6em}{}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries}{\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries}{\thesubsubsection.}{0.5em}{}
+
+\titlespacing*{\section}{0pt}{1.35em}{0.55em}
+\titlespacing*{\subsection}{0pt}{1.05em}{0.35em}
+\titlespacing*{\subsubsection}{0pt}{0.85em}{0.25em}
+
+% --- Chu thich Hinh / Bang va ten danh muc tieng Viet ---
+\captionsetup{
+  font=small,
+  labelfont=bf,
+  labelsep=colon,
+  justification=centering
+}
+
+\addto\captionsvietnamese{%
+  \renewcommand{\contentsname}{MỤC LỤC}%
+  \renewcommand{\listfigurename}{DANH SÁCH HÌNH ẢNH}%
+  \renewcommand{\listtablename}{DANH SÁCH BẢNG}%
+  \renewcommand{\figurename}{Hình}%
+  \renewcommand{\tablename}{Bảng}%
+  \renewcommand{\refname}{TÀI LIỆU THAM KHẢO}%
+}
+
+% --- Cham dan trong Muc luc, Danh sach hinh, Danh sach bang ---
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftfigpresnum}{Hình\ }
+\renewcommand{\cftfignumwidth}{4.5em}
+\renewcommand{\cfttabpresnum}{Bảng\ }
+\renewcommand{\cfttabnumwidth}{4.5em}
+\setlength{\cftbeforesecskip}{0.35em}
+
+% --- Kieu cot cho tabularx ---
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+
+\begin{document}
+\pagestyle{empty}
+
+% ============================================================================
+% TRANG 1: TRANG BIA
+% ============================================================================
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+  \thispagestyle{empty}
+  \setstretch{1.12}
+  \begin{tikzpicture}[remember picture, overlay]
+    \draw[line width=2.8pt, black]
+      ($(current page.north west)+(2.0cm,-2.0cm)$)
+      rectangle
+      ($(current page.south east)+(-2.0cm,2.0cm)$);
+  \end{tikzpicture}
+
+  \centering
+  \vspace*{0.8cm}
+  {\large ĐẠI HỌC QUỐC GIA HÀ NỘI}\\[0.35em]
+  {\large TRƯỜNG ĐẠI HỌC CÔNG NGHỆ}\\[1.4cm]
+
+  \includegraphics[width=3.6cm]{logo_uet.png}
+
+  \vspace{1.2cm}
+  {\Large\bfseries BÁO CÁO HỌC PHẦN}\\[0.5em]
+  {\Large\bfseries DỰ ÁN}\\[1.0cm]
+
+  {\large Đề tài}\\[0.7cm]
+  {\Large\bfseries
+    XÂY DỰNG HỆ THỐNG HỎI ĐÁP TÀI CHÍNH\\[0.2em]
+    ĐÁNG TIN CẬY TRÊN BÁO CÁO TÀI CHÍNH\\[0.2em]
+    DOANH NGHIỆP VIỆT NAM\\[0.2em]
+    (FINRAG)
+  }\\[1.4cm]
+
+  {\normalsize Giảng viên hướng dẫn: TS. Trần Hồng Việt}
+
+  \vfill
+
+  \hfill
+  \begin{minipage}{0.48\textwidth}
+    \raggedright\normalsize
+    Họ và tên: Hà Đức Dũng\\[0.45em]
+    Mã sinh viên: 24022300\\[0.45em]
+    Lớp: K69A-AI2
+  \end{minipage}
+  \vspace{1.3cm}
+
+  {\normalsize Hà Nội, tháng 12 năm 2026}
+  \vspace*{0.65cm}
+\end{titlepage}
+\setcounter{page}{2}
+\hypersetup{pageanchor=true}
+
+% ============================================================================
+% TRANG 2: Y KIEN DANH GIA
+% ============================================================================
+\clearpage
+\thispagestyle{empty}
+\begin{center}
+  {\normalsize Ý kiến đánh giá:}
+\end{center}
+\vspace{0.3cm}
+\foreach \reviewline in {1,...,9}{%
+  \noindent\makebox[\linewidth]{\dotfill}\par\vspace{0.45em}%
+}
+
+\vspace{1.6cm}
+\begin{center}
+  Điểm số \makebox[2.8cm]{\dotfill}\qquad Điểm chữ \makebox[2.8cm]{\dotfill}
+\end{center}
+
+\vspace{1.4cm}
+\hfill
+\begin{minipage}{0.58\textwidth}
+  \centering
+  Hà Nội, ngày 18 tháng 12 năm 2026\\[0.4em]
+  Giảng viên đánh giá\\[0.3em]
+  (Ký, ghi rõ họ tên)
+\end{minipage}
+
+% ============================================================================
+% TRANG 3: LOI CAM ON
+% ============================================================================
+\clearpage
+\setcounter{page}{3}
+\thispagestyle{empty}
+\begin{center}
+  {\Large\bfseries LỜI CẢM ƠN}
+\end{center}
+\phantomsection
+\addcontentsline{toc}{section}{LỜI CẢM ƠN}
+\vspace{0.4cm}
+
+Lời đầu tiên, em xin gửi lời cảm ơn chân thành đến thầy TS. Trần Hồng Việt đã tận tình hướng dẫn em trong suốt học phần Dự án. Những trao đổi và góp ý của thầy về cách xác định bài toán, thiết kế quy trình đánh giá và phân tích nguyên nhân lỗi đã giúp em từng bước hoàn thiện hệ thống FinRAG cũng như báo cáo này.
+
+Em cũng xin cảm ơn các thầy cô tại Trường Đại học Công nghệ, Đại học Quốc gia Hà Nội đã trang bị cho em nền tảng kiến thức chuyên môn cần thiết để triển khai đề tài.
+
+Trong quá trình thực hiện chắc chắn vẫn còn nhiều hạn chế và thiếu sót. Em rất mong nhận được những nhận xét, góp ý của thầy để tiếp tục hoàn thiện dự án ở các giai đoạn nghiên cứu tiếp theo.
+
+Em xin chân thành cảm ơn!
+
+% ============================================================================
+% TRANG 4: TONG QUAN
+% ============================================================================
+\clearpage
+\thispagestyle{empty}
+\begin{center}
+  {\Large\bfseries TỔNG QUAN}
+\end{center}
+\phantomsection
+\addcontentsline{toc}{section}{TỔNG QUAN}
+\vspace{0.4cm}
+
+FinRAG là nguyên mẫu hỏi đáp số liệu trên báo cáo tài chính (BCTC) thường niên của các doanh nghiệp niêm yết Việt Nam. Hệ thống đọc câu hỏi, tìm dữ kiện trong các bảng đã trích xuất và thực hiện phép tính bằng Python. Kết quả đi kèm các bước tính, vị trí trên tệp nhận dạng ký tự quang học (OCR) và kết quả kiểm chứng.
+
+Hệ thống chuẩn hóa 431.287 dữ kiện từ 1.973 tệp báo cáo trong kho ViFinQA và TiniX, gồm 100 mã cổ phiếu giai đoạn 2015--2025. Lớp 0 xử lý các chỉ tiêu cơ bản. Lớp 1 và 2 tra cứu theo danh mục và lập phép tính theo mẫu. Lớp 3 dùng mô hình ngôn ngữ lớn (LLM) để đề xuất kế hoạch tính và mặc định tắt.
+
+Trên 766 câu hỏi phát triển, hệ thống trả lời 195 câu khi tắt Lớp 3 và 198 câu khi bật. Trên 244 câu của Holdout v1, cả hai cấu hình trả lời 55 câu. Trong đó, 52 câu khớp nhãn và ba câu sai vẫn qua kiểm chứng. Cận trên Wilson 95\% của tỷ lệ sai là 14,9\%, vượt ngưỡng 5\% đã đặt ra. Dự án chưa đạt yêu cầu nghiệm thu M4 và tiếp tục tắt Lớp 3 cho bản phát hành.
+
+% ============================================================================
+% TRANG 5-7: MUC LUC, DANH SACH HINH ANH, DANH SACH BANG
+% ============================================================================
+\clearpage
+\thispagestyle{empty}
+{\singlespacing
+\tableofcontents
+}
+
+\clearpage
+\thispagestyle{empty}
+{\singlespacing
+\listoffigures
+}
+
+\clearpage
+\thispagestyle{empty}
+{\singlespacing
+\listoftables
+}
+
+% ============================================================================
+% PHAN NOI DUNG CHINH
+% ============================================================================
+\clearpage
+\pagestyle{plain}
+
+% ============================================================================
+% CHUONG 1: GIOI THIEU
+% ============================================================================
+\section{GIỚI THIỆU}
+
+\subsection{Đặt vấn đề}
+
+Báo cáo tài chính thường niên của doanh nghiệp niêm yết thường dài hàng chục đến hàng trăm trang, chứa nhiều bảng số liệu chi tiết, cột so sánh qua nhiều kỳ và các thuyết minh đi kèm. Khi cần tra cứu một chỉ tiêu, đối chiếu nhiều năm hay tính các tỷ số cơ bản như biên lợi nhuận, ROA, ROE, người phân tích phải tìm đúng bảng, kiểm tra đơn vị tính và đối chiếu giữa các năm báo cáo. Công việc này tốn thời gian và dễ phát sinh sai sót nếu làm thủ công trên số lượng lớn doanh nghiệp.
+
+Các hệ thống hỏi đáp kết hợp mô hình ngôn ngữ lớn và cơ chế tạo sinh tăng cường truy xuất (RAG)~\cite{lewis2020rag} có thể đọc văn bản dài, nhưng gặp nhiều rủi ro khi làm việc trực tiếp với số liệu tài chính. Tổng hợp định lượng MetaGraph trên 681 nghiên cứu giai đoạn 2022--2025 cho thấy tỷ trọng bài toán hỏi đáp tài chính tăng từ 10\% lên 33\%, song sai lệch số liệu và thiếu khả năng giải trình lại là hai hạn chế được nhắc đến nhiều nhất~\cite{pedinotti2026metagraph}. Trên bài toán đa bảng trong báo cáo tài chính dài, phân tích lỗi của FinLongDocQA chỉ ra 62\% lỗi đến từ truy xuất thiếu chứng cứ, 19\% do chọn nhầm bảng ứng viên, 11\% do đọc sai ô và 8\% do tính toán sai~\cite{wang2026finlongdocqa}.
+
+Với kho BCTC tiếng Việt ở dạng văn bản OCR, bài toán còn chịu thêm một số đặc thù thực tế. Thứ nhất, cùng một mã chỉ tiêu có thể mang nghĩa hoàn toàn khác tùy loại báo cáo; chẳng hạn theo Thông tư 200, mã 60 trên báo cáo kết quả hoạt động kinh doanh là lợi nhuận sau thuế, còn trên báo cáo lưu chuyển tiền tệ lại là tiền và tương đương tiền đầu kỳ~\cite{tt200}. Thứ hai, một doanh nghiệp thường công bố cả báo cáo hợp nhất và báo cáo riêng cho cùng một năm, đồng thời số liệu năm trước có thể bị điều chỉnh lại trong cột so sánh của báo cáo năm sau. Thứ ba, đơn vị tiền tệ thay đổi theo từng bảng (đồng, nghìn đồng, triệu đồng, tỷ đồng), trong khi các chỉ tiêu tính trên cổ phiếu như lãi cơ bản trên cổ phiếu (EPS) lại không nhân theo hệ số tiền tệ của toàn bảng. Thứ tư, khối ngân hàng thương mại áp dụng biểu mẫu Thông tư 49/2014 không có cột mã số Thông tư 200~\cite{tt49}. Cuối cùng, dữ liệu OCR đôi khi gộp liền hai ô số, dịch nhầm số thuyết minh sang cột giá trị hoặc nhận dạng sai một chữ số dù định dạng hàng nghìn vẫn hợp lệ.
+
+Trong phân tích tài chính, một câu trả lời viết trôi chảy nhưng sai một chữ số, lệch đơn vị hoặc không chỉ ra được dòng gốc trên báo cáo sẽ gây hiểu nhầm nghiêm trọng. Vì vậy, hệ thống cần đặt khả năng truy vết nguồn dữ kiện, tính toán xác định và từ chối khi thiếu căn cứ lên làm yêu cầu thiết kế ưu tiên, thay vì cố gắng trả lời mọi câu hỏi.
+
+\subsection{Mục tiêu nghiên cứu}
+
+Đề tài xây dựng và đánh giá nguyên mẫu nghiên cứu \textbf{FinRAG} cho bài toán hỏi đáp số liệu trên kho BCTC thường niên của 100 doanh nghiệp và ngân hàng niêm yết Việt Nam trong tập ViFinQA và TiniX giai đoạn 2015--2025~\cite{vifinqa2025,tinix}. Mục tiêu cụ thể của học phần Dự án gồm bốn phần:
+
+\begin{itemize}[leftmargin=1.4cm, itemsep=0.25em]
+  \item Chuẩn hóa dữ liệu bảng từ 1.973 tệp OCR thành kho dữ kiện thống nhất cho cả hai chuẩn Thông tư 200/133 và Thông tư 49/2014, giữ nguyên thông tin vị trí nguồn và đánh dấu các dòng lỗi OCR để không đưa vào tính toán.
+  \item Xây dựng một luồng xử lý thống nhất từ câu hỏi tiếng Việt đến kết quả số, trong đó mã Python thực hiện toàn bộ phép tính. Khi được bật, Lớp 3 chỉ đề xuất kế hoạch tính.
+  \item Tích hợp tầng kiểm chứng sử dụng các đẳng thức kế toán, đối chiếu cột so sánh đa năm và đọc lại câu hỏi độc lập, kết hợp giao diện web 5 tầng trên Streamlit để người dùng kiểm tra lại từng bước tính.
+  \item Đánh giá hệ thống theo quy trình tách biệt dữ liệu phát triển và tập kiểm thử niêm phong, báo cáo rõ độ phủ, tỷ lệ sai vẫn qua kiểm chứng, khoảng tin cậy thống kê và các giới hạn còn tồn tại.
+\end{itemize}
+
+Phạm vi hiện tại tập trung vào số liệu đã công bố trên các báo cáo tài chính chính (cân đối kế toán, kết quả kinh doanh và lưu chuyển tiền tệ). Các câu hỏi về dự báo tương lai, khuyến nghị đầu tư, định giá cổ phiếu hay số liệu chỉ nằm trong bảng thuyết minh chưa thuộc phạm vi trả lời và được thiết kế để hệ thống từ chối.
+
+\subsection{Câu hỏi nghiên cứu}
+
+Quá trình thiết kế và thực nghiệm trong báo cáo nhằm trả lời ba câu hỏi sau:
+
+\begin{enumerate}[leftmargin=1.4cm, itemsep=0.3em]
+  \item Làm thế nào để từ một câu hỏi tài chính tiếng Việt, hệ thống xác định đúng chỉ tiêu trên cả biểu mẫu doanh nghiệp và ngân hàng, thực hiện phép tính xác định và dẫn người đọc về đúng dòng, bảng, trang trong văn bản OCR gốc?
+  \item Tầng kiểm chứng sử dụng đẳng thức kế toán và đối chiếu đa năm phát hiện được những loại lỗi nào trong dữ liệu thực tế, và tỷ lệ câu trả lời sai vẫn qua kiểm chứng trên tập niêm phong Holdout v1 là bao nhiêu?
+  \item Lớp lập kế hoạch bằng LLM bổ sung bao nhiêu câu trả lời trên tập phát triển và Holdout v1? Việc bật lớp này ảnh hưởng thế nào đến độ trễ?
+\end{enumerate}
+
+% ============================================================================
+% CHUONG 2: CO SO LY THUYET
+% ============================================================================
+\section{CƠ SỞ LÝ THUYẾT}
+
+\subsection{Tổng quan về hỏi đáp tài chính và RAG trên tài liệu có bảng}
+
+Hỏi đáp trên tài liệu tài chính đòi hỏi hệ thống vừa tìm đúng chứng cứ trong văn bản có cấu trúc bảng, vừa thực hiện chính xác các phép tính nhiều bước. Các bộ dữ liệu phổ biến như FinQA~\cite{chen2021finqa} và TAT-QA~\cite{zhu2021tatqa} thúc đẩy hướng sinh chương trình toán học ngắn để tách bước hiểu ngữ nghĩa khỏi bước cộng trừ nhân chia. Với tiếng Việt, nghiên cứu trên bộ ViNumQA tại hội thảo FJCAI 2026 cho thấy cách dùng ngôn ngữ chương trình bị ràng buộc gồm 10 toán tử kết hợp tự đánh giá hai bước giúp mô hình Qwen3-8B đạt độ chính xác chương trình 59,56\% và độ chính xác thực thi 64,19\%, cao hơn cách tinh chỉnh trực tiếp trên dữ liệu còn nhiễu nhãn~\cite{hoang2026vinumqa}.
+
+Tuy nhiên, cần phân biệt hai thiết lập bài toán khác nhau. Ở FinQA, TAT-QA và ViNumQA, bảng số liệu và đoạn văn liên quan đã được cung cấp sẵn kèm câu hỏi, nên bài toán chủ yếu kiểm tra khả năng đọc hiểu và lập phép tính trên ngữ cảnh ngắn. Ngược lại, ở các hệ thống gắn với kho tài liệu lớn như FinLongDocQA~\cite{wang2026finlongdocqa}, DocAgent~\cite{sun2025docagent} và FinRAG, đầu vào chỉ có câu hỏi tự nhiên; hệ thống phải tự định vị đúng doanh nghiệp, năm tài chính, phạm vi báo cáo, loại bảng và đơn vị trong hàng nghìn tệp trước khi tính toán. Ngoài ra, hướng dùng BCTC chuẩn hóa để dự báo xu hướng lợi nhuận như nghiên cứu của Kim và cộng sự~\cite{kim2024fsa} thuộc nhóm bài toán dự báo, khác với mục tiêu tra cứu và kiểm chứng số liệu lịch sử của FinRAG.
+
+FinRAG giữ cấu trúc bảng và trang khi lập chỉ mục~\cite{wang2026finlongdocqa}. Bộ kiểm chứng kiểm tra lại một số thông tin từ câu hỏi và báo cáo nguồn để giảm nguy cơ lặp lại lỗi của bước suy luận. DocAgent cũng khảo sát việc giao bước trả lời và bước kiểm tra cho hai thành phần riêng~\cite{sun2025docagent}.
+
+Ở bước tìm dòng dữ kiện ứng viên, FinRAG lọc cứng theo siêu dữ liệu cấu trúc (mã cổ phiếu, năm, phạm vi báo cáo, mã chỉ tiêu) rồi xếp hạng nhãn dòng bằng hàm BM25~\cite{robertson2009bm25}. Với truy vấn $q$ và nhãn dòng $d$ trong tập ứng viên $D$, điểm liên quan được tính theo công thức~\eqref{eq:bm25}:
+\begin{equation}
+  \mathrm{BM25}(d, q) = \sum_{t \in q} \mathrm{IDF}(t) \cdot \frac{f(t, d) \cdot (k_1 + 1)}{f(t, d) + k_1 \cdot \left(1 - b + b \cdot \frac{|d|}{\mathrm{avgdl}}\right)}
+  \label{eq:bm25}
+\end{equation}
+trong đó $f(t, d)$ là số lần từ $t$ xuất hiện trong nhãn dòng $d$, $|d|$ là độ dài nhãn, $\mathrm{avgdl}$ là độ dài trung bình trên tập ứng viên, còn $k_1$ và $b$ là hai tham số điều chuẩn. Lọc siêu dữ liệu trước khi tính điểm giúp loại bỏ tình trạng nhầm số liệu giữa các công ty hoặc các năm khác nhau.
+
+\subsection{Đặc thù báo cáo tài chính doanh nghiệp và tổ chức tín dụng Việt Nam}
+
+Hệ thống biểu mẫu BCTC tại Việt Nam được chuẩn hóa theo quy định pháp luật nhưng chia thành các nhóm riêng theo loại hình tổ chức. Với doanh nghiệp phi tài chính, Thông tư 200/2014/TT-BTC và Thông tư 133/2016/TT-BTC~\cite{tt200,tt133} quy định thống nhất các biểu mẫu B01-DN (bảng cân đối kế toán, viết tắt CĐKT), B02-DN (báo cáo kết quả hoạt động kinh doanh, KQKD), B03-DN (báo cáo lưu chuyển tiền tệ, LCTT) và B09-DN (thuyết minh). Mỗi dòng trên báo cáo chính đều có cột mã số, như mã 10 là doanh thu thuần, mã 20 là lợi nhuận gộp, mã 50 là lợi nhuận trước thuế, mã 60 là lợi nhuận sau thuế, mã 70 là lãi cơ bản trên cổ phiếu, mã 270 là tổng tài sản, mã 300 là nợ phải trả, mã 400 là vốn chủ sở hữu và mã 440 là tổng nguồn vốn. Trên cùng một bảng CĐKT hợp lệ theo mẫu B01-DN, các dòng chính phải thỏa mãn quan hệ cân đối~\eqref{eq:tt200_identity}:
+\begin{equation}
+  \mathrm{Line}_{270} = \mathrm{Line}_{100} + \mathrm{Line}_{200} = \mathrm{Line}_{300} + \mathrm{Line}_{400} = \mathrm{Line}_{440}
+  \label{eq:tt200_identity}
+\end{equation}
+Với một số báo cáo năm cũ trước khi áp dụng đầy đủ Thông tư 200, lợi ích cổ đông không kiểm soát (mã 429) có thể tách ngoài mục 400 và được xử lý theo công thức mở rộng tương ứng.
+
+Ngược lại, các ngân hàng thương mại và công ty tài chính lập báo cáo theo Thông tư 49/2014/TT-NHNN (biểu mẫu B02/TCTD và B03/TCTD)~\cite{tt49}, dùng mục La Mã và số thứ tự lồng nhau chứ không có mã số ba chữ số của Thông tư 200. Biểu mẫu ngân hàng có các khoản mục đối ứng âm như dự phòng rủi ro cho vay khách hàng, còn quy ước in dấu chi phí (trong ngoặc đơn hay số dương) khác nhau giữa các ngân hàng. Để kiểm tra tính nhất quán của dữ kiện ngân hàng trích từ OCR, hệ thống sử dụng các đẳng thức~\eqref{eq:bank_id1}--\eqref{eq:bank_id3}, với thuế thu nhập doanh nghiệp (TNDN) lưu theo giá trị có dấu:
+\begin{align}
+  \text{Tổng tài sản} &= \text{Tổng nợ phải trả và vốn chủ sở hữu} \label{eq:bank_id1} \\
+  \text{Cho vay khách hàng ròng} &= \text{Cho vay khách hàng gộp} - |\text{Dự phòng rủi ro cho vay}| \label{eq:bank_id2} \\
+  \text{Lợi nhuận sau thuế} &= \text{Lợi nhuận trước thuế} + \text{Thuế TNDN} \label{eq:bank_id3}
+\end{align}
+
+Ngoài hai nhóm trên, các công ty chứng khoán và bảo hiểm trong kho (như SSI, MBS, FTS, BVH) dùng thông tư kế toán chuyên ngành riêng, khiến cùng một mã số (ví dụ mã 21) mang ý nghĩa khác với doanh nghiệp thông thường. Việc phân tách theo họ biểu mẫu do đó là điều kiện cần để tránh đọc sai chỉ tiêu.
+
+\subsection{Nguồn dữ liệu ViFinQA / TiniX và cấu trúc kho dữ kiện}
+
+Kho dữ liệu vận hành của FinRAG được xây dựng từ tập ViFinQA dựa trên kho BCTC OCR TiniX~\cite{vifinqa2025,tinix}, bao gồm 1.973 tệp báo cáo thường niên của 100 mã cổ phiếu niêm yết với năm báo cáo từ 2015 đến 2025. Toàn bộ 1.973 tệp đọc sạch ở mã hóa UTF-8 và đều có dấu phân trang tường minh; 1.965 tệp (99,6\%) giữ lại thẻ bảng HTML nội tuyến và 1.550 tệp (78,6\%) có cột mã số Thông tư 200/133. Xét theo phạm vi, kho gồm 957 báo cáo hợp nhất, 954 báo cáo riêng, 7 báo cáo tổng hợp và 55 báo cáo không ghi rõ phạm vi.
+
+Từ 146.246 bảng đọc được (trong đó 10.032 bảng có mã số kế toán), quy trình tiền xử lý trích xuất thành công \textbf{431.287 dữ kiện} với 0 lỗi phân tích tệp, phủ đủ cả 100 mã cổ phiếu: 365.954 dữ kiện doanh nghiệp trên 78 mã và 65.333 dữ kiện tổ chức tín dụng trên 22 mã (21 ngân hàng thương mại cùng EVF, từ 411 báo cáo). Tập câu hỏi tiếng Việt gồm 1.012 câu được tách trước khi triển khai mốc M4 theo từng công ty thành 766 câu tập phát triển và 246 câu niêm phong Holdout v1. Bảng~\ref{tab:corpus_schema} tóm tắt các nhóm trường trong bản ghi \texttt{FinancialFact}, còn Hình~\ref{fig:corpus_dist} biểu diễn phân bố dữ kiện theo chuẩn kế toán và loại báo cáo.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{>{\bfseries}p{3.9cm} L}
+    \toprule
+    Thành phần / Nhóm trường & Nội dung lưu trữ và thống kê trên kho dữ liệu FinRAG \\
+    \midrule
+    Quy mô kho nguồn & 1.973 tệp OCR (2015--2025), 100 mã cổ phiếu, 146.246 bảng HTML, 0 lỗi đọc/trích xuất. \\
+    Tổng số dữ kiện & \textbf{431.287 dòng} (\texttt{financial\_facts.parquet}): 365.954 dòng \texttt{circular\_200} (78 mã) và 65.333 dòng \texttt{credit\_institution} (22 mã, 411 báo cáo). \\
+    Thông tin vị trí nguồn & \texttt{fact\_id}, \texttt{document\_id}, \texttt{ticker}, \texttt{page}, \texttt{table\_id}, \texttt{row\_id}, \texttt{source\_path} giúp đối chiếu ngược tới từng dòng trên trang OCR. \\
+    Ngữ cảnh kỳ và phạm vi & \texttt{year}, \texttt{report\_year}, \texttt{is\_comparative}, \texttt{period\_label} (nhận diện 20.355 dòng số dư đầu năm \texttt{01/01/YYYY}), \texttt{statement\_scope}, \texttt{statement\_type}, \texttt{schema\_family}. \\
+    Chỉ tiêu và giá trị gốc & \texttt{line\_code} (TT200), \texttt{printed\_code} và \texttt{bank\_item} (19 khóa TT49), \texttt{original\_label} giữ nguyên văn bản gốc, \texttt{value}, \texttt{signed\_value}, \texttt{raw\_value\_str}. \\
+    Đơn vị và cờ chất lượng & \texttt{unit}, \texttt{unit\_scale}, \texttt{unit\_status} (TT200: 346.648 khai báo rõ, 19.103 suy luận, 203 không rõ); \texttt{quality\_flag} chặn 17.418 dòng TT200 và 2.131 dòng TT49 ở bản M4. \\
+    Bộ câu hỏi đánh giá & 1.012 câu tiếng Việt, chia thành 766 câu phát triển và 246 câu niêm phong (đo 244 câu sau khi loại 2 câu lộ sớm). \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Cấu trúc bản ghi dữ kiện \texttt{FinancialFact} và thống kê kho dữ liệu FinRAG.}
+  \label{tab:corpus_schema}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      xbar stacked,
+      width=11.4cm,
+      height=5.2cm,
+      bar width=18pt,
+      xmin=0, xmax=400,
+      xlabel={Số lượng dữ kiện chuẩn hóa (nghìn dòng)},
+      symbolic y coords={TT49, TT200},
+      ytick={TT49,TT200},
+      yticklabels={
+        \shortstack[r]{\textbf{Thông tư 49/2014}\\22 mã tổ chức tín dụng},
+        \shortstack[r]{\textbf{Thông tư 200/133}\\78 mã doanh nghiệp}
+      },
+      y tick label style={font=\footnotesize},
+      x tick label style={font=\footnotesize},
+      xlabel style={font=\footnotesize},
+      enlarge y limits=0.55,
+      xmajorgrids=true,
+      grid style={dashed, gray!30},
+      legend style={
+        at={(0.5,-0.34)},
+        anchor=north,
+        legend columns=4,
+        font=\footnotesize,
+        /tikz/every even column/.append style={column sep=0.3cm},
+        draw=fingrayln
+      }
+    ]
+      \addplot[fill=finblue, draw=none] coordinates {(192.021,TT200) (46.977,TT49)};
+      \addplot[fill=finteal, draw=none] coordinates {(83.121,TT200) (0,TT49)};
+      \addplot[fill=finok, draw=none] coordinates {(56.929,TT200) (18.356,TT49)};
+      \addplot[fill=finslate!65, draw=none] coordinates {(33.883,TT200) (0,TT49)};
+
+      \legend{Bảng CĐKT, Lưu chuyển tiền tệ, Kết quả KD, Chưa gán loại}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Phân bố 431.287 dữ kiện chuẩn hóa theo chuẩn kế toán và loại báo cáo.}
+  \label{fig:corpus_dist}
+\end{figure}
+
+\subsection{Chỉ số đánh giá và khoảng tin cậy thống kê}
+
+Trong bài toán hỏi đáp tài chính, tỷ lệ câu hỏi được trả lời không phản ánh độ chính xác của câu trả lời đó. Do vậy, FinRAG tách riêng độ phủ và mức độ an toàn bằng bốn chỉ số chính:
+
+\begin{itemize}[leftmargin=1.4cm, itemsep=0.25em]
+  \item \textbf{Độ phủ trả lời:} Tỷ lệ câu nhận được kết quả số (trạng thái \texttt{SUCCESS} hoặc \texttt{WARNING}) trên tổng số câu hỏi $N$.
+  \item \textbf{Độ phủ an toàn:} Tỷ lệ câu vừa có kết quả số vừa khớp đáp án tham chiếu sau quy đổi đơn vị và trong ngưỡng làm tròn cho phép trên tổng số $N$ câu.
+  \item \textbf{Tỷ lệ từ chối thừa:} Tỷ lệ câu bị hệ thống từ chối hoặc yêu cầu làm rõ trong nhóm câu hỏi có thể trả lời theo nhãn tham chiếu.
+  \item \textbf{Tỷ lệ sai vẫn qua kiểm chứng:} Chỉ số đo rủi ro chính của hệ thống, bằng số câu trả lời sai (bao gồm cả câu đáng lẽ phải từ chối) chia cho tổng số $n$ câu được trả lời ở trạng thái \texttt{VERIFIED} hoặc \texttt{WARNING}:
+  \begin{equation}
+    \mathrm{VWR} = \frac{k_{\text{sai}}}{n_{\text{trả lời}}}
+    \label{eq:vwr}
+  \end{equation}
+\end{itemize}
+
+Do cỡ mẫu câu trả lời trên tập kiểm thử độc lập không quá lớn, mọi tỷ lệ quan sát $\hat{p} = k/n$ đều được báo cáo kèm \textbf{khoảng tin cậy Wilson 95\%} với $z = 1{,}96$~\cite{wilson1927probable}:
+\begin{equation}
+  p^{\pm} = \frac{\hat{p} + \dfrac{z^2}{2n} \pm z\sqrt{\dfrac{\hat{p}(1-\hat{p})}{n} + \dfrac{z^2}{4n^2}}}{1 + \dfrac{z^2}{n}}
+  \label{eq:wilson}
+\end{equation}
+Khi không có lỗi nào ($k = 0$), cận trên~\eqref{eq:wilson} rút gọn thành $z^2/(n + z^2)$. Để cận trên của tỷ lệ sai vẫn qua kiểm chứng không vượt quá ngưỡng 5\% của cổng nghiệm thu M4, số câu trả lời đúng tối thiểu phải thỏa mãn:
+\begin{equation}
+  n \ge z^2\left(\frac{1}{0{,}05} - 1\right) \approx 72{,}99 \implies n_{\min} = 73
+  \label{eq:min_n}
+\end{equation}
+Điều kiện~\eqref{eq:min_n} cho thấy việc vượt qua cổng an toàn đòi hỏi đồng thời cả sai số bằng 0 lẫn độ phủ đủ rộng trên tập kiểm thử.
+
+% ============================================================================
+% CHUONG 3: PHUONG PHAP VA KIEN TRUC HE THONG FINRAG
+% ============================================================================
+\section{PHƯƠNG PHÁP VÀ KIẾN TRÚC}
+
+\subsection{Nguyên lý thiết kế và luồng xử lý tổng thể}
+
+FinRAG hoạt động như một luồng hỏi đáp thống nhất, trong đó người dùng chỉ nhập câu hỏi tiếng Việt mà không phải tự chọn chế độ tra cứu hay tính toán. Kiến trúc hệ thống tuân theo năm ràng buộc kỹ thuật chính. Thứ nhất, mọi con số trong câu trả lời đều do mã Python tính toán và ghi rõ trong vết thực thi; LLM không bao giờ tự tính hay sinh con số. Thứ hai, hệ thống không chạy mã sinh động qua \texttt{eval} hay \texttt{exec}, mà chỉ thực thi các chương trình dữ liệu bất biến trên danh sách toán tử cho phép. Thứ ba, nhãn dòng và giá trị đọc từ OCR luôn được giữ nguyên, còn hệ số quy đổi đơn vị, giá trị có dấu và cờ lỗi nằm ở các trường tách biệt. Thứ tư, mọi kết quả đều bảo toàn liên kết từ câu trả lời qua từng bước tính, mã dữ kiện đến đúng dòng, bảng, trang và tệp nguồn OCR. Cuối cùng, khi thiếu dữ kiện, câu hỏi mơ hồ hoặc một phép kiểm trọng yếu thất bại, hệ thống ẩn con số và trả về lý do cụ thể; phép kiểm không đủ dữ kiện chạy sẽ ghi nhận \texttt{NOT\_RUN} thay vì coi là đạt.
+
+Hình~\ref{fig:architecture} mô tả bốn bước xử lý câu hỏi, từ xác định công ty, kỳ và phạm vi báo cáo đến đối chiếu kết quả đã tính.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.5cm and 0.6cm,
+    box/.style={rectangle, rounded corners=5pt, draw=#1, thick, fill=#1!8, text width=3.0cm, align=center, inner sep=7pt, font=\footnotesize},
+    darkbox/.style={rectangle, rounded corners=5pt, draw=finnavy, thick, fill=finnavy, text=white, text width=2.7cm, align=center, inner sep=8pt, font=\footnotesize},
+    layerbox/.style={rectangle, rounded corners=4pt, draw=#1, thick, fill=white, text width=4.8cm, align=left, inner sep=6pt, font=\scriptsize},
+    arrow/.style={-{Stealth[length=6pt, width=4.5pt]}, thick, draw=finslate},
+    bluearrow/.style={-{Stealth[length=6pt, width=4.5pt]}, thick, draw=finblue}
+  ]
+    \node[darkbox] (s1) {
+      {\scriptsize\color{blue!20}\textbf{BƯỚC 1}}\\[2pt]
+      {\small\textbf{Đọc câu hỏi}}\\[4pt]
+      \scriptsize\texttt{query.py} chuẩn hóa\\
+      Mã CK, năm, phạm vi\\
+      Chặn yêu cầu ngoài phạm vi
+    };
+
+    \node[layerbox=finblue, right=0.8cm of s1, yshift=1.4cm] (l0) {
+      {\color{finblue}\textbf{Lớp 0 -- Phân giải cơ bản (\texttt{resolution.py})}}\\
+      8 chỉ tiêu và tỷ số cốt lõi theo TT200. Không dùng LLM.
+    };
+    \node[layerbox=finok, below=0.35cm of l0] (l12) {
+      {\color{finok}\textbf{Lớp 1--2 -- Danh mục \& mẫu (\texttt{program/})}}\\
+      56 dòng DN, 10 chỉ tiêu NH, 3 chỉ tiêu suy ra, so sánh 2 CTy và chuỗi năm.
+    };
+    \node[layerbox=finwarn, fill=finwarnbg, below=0.35cm of l12] (l3) {
+      {\color{finwarn!85!black}\textbf{Lớp 3 -- Lập kế hoạch bằng LLM (mặc định tắt)}}\\
+      Đề xuất kế hoạch rồi đối chiếu lại với câu hỏi.
+    };
+
+    \begin{scope}[on background layer]
+      \node[rectangle, rounded corners=7pt, draw=finslate!70, dashed, thick, fill=fingraybg,
+            fit=(l0)(l12)(l3), inner sep=8pt,
+            label={[font=\scriptsize\bfseries, text=finnavy]above:BƯỚC 2 -- CHỌN CÁCH XỬ LÝ THEO THỨ TỰ AN TOÀN}] (s2frame) {};
+    \end{scope}
+
+    \node[box=finblue, right=0.8cm of l12, text width=2.95cm] (s3) {
+      {\scriptsize\color{finblue}\textbf{BƯỚC 3}}\\[2pt]
+      {\small\textbf{Tra cứu và tính}}\\[4pt]
+      \scriptsize Lọc siêu dữ liệu + BM25\\
+      Loại dòng cờ lỗi OCR\\
+      Quy đổi đơn vị tiền tệ\\
+      Ghi vết \texttt{ExecutionTrace}
+    };
+
+    \node[box=finok, right=0.8cm of s3, text width=3.05cm] (s4) {
+      {\scriptsize\color{finok}\textbf{BƯỚC 4}}\\[2pt]
+      {\small\textbf{Kiểm chứng}}\\[4pt]
+      \scriptsize Đọc lại câu hỏi độc lập\\
+      Đẳng thức kế toán\\
+      Đối chiếu kỳ so sánh\\[3pt]
+      \textbf{\color{finok}VERIFIED / WARNING}\\
+      \textbf{\color{finfail}hoặc REJECTED / ERROR}
+    };
+
+    \draw[arrow] (s1.east) -- (s2frame.west);
+    \draw[arrow] (l0.south) -- node[right, font=\tiny, text=finslate] {nếu từ chối} (l12.north);
+    \draw[arrow, draw=finwarn] (l12.south) -- node[right, font=\tiny, text=finwarn!85!black] {nếu từ chối và bật} (l3.north);
+    \draw[bluearrow] (s2frame.east) -- (s3.west);
+    \draw[bluearrow] (s3.east) -- (s4.west);
+  \end{tikzpicture}%
+  }
+  \caption{Kiến trúc luồng xử lý thống nhất bốn bước của hệ thống FinRAG.}
+  \label{fig:architecture}
+\end{figure}
+
+\subsection{Chuẩn hóa dữ kiện và kiểm soát chất lượng OCR}
+
+\subsubsection{Dữ kiện doanh nghiệp theo Thông tư 200/133}
+
+Bộ trích xuất chuyển các bảng HTML thành 365.954 dữ kiện doanh nghiệp. Về đơn vị tiền tệ, hàm \texttt{parse\_unit\_scale} nhận diện hệ số quy đổi $1$, $10^3$, $10^6$, $10^9$ kèm trạng thái \texttt{declared} (346.648 dòng), \texttt{inferred} (19.103 dòng) hoặc \texttt{unknown} (203 dòng bị chặn khi tính toán); riêng các dòng chỉ tiêu trên mỗi cổ phiếu như EPS được nhận diện riêng để không bị nhân nhầm hệ số đơn vị của cả bảng.
+
+Để khắc phục hiện tượng trùng mã số giữa báo cáo kết quả kinh doanh và báo cáo lưu chuyển tiền tệ (như các mã 20, 30, 40, 50, 60, 70), hàm \texttt{infer\_statement\_type} đọc tiêu đề hoặc mã biểu mẫu gần nhất phía trên bảng (B01-DN, B02-DN, B03-DN, B09-DN) kết hợp đặc trưng nhãn dòng. Bước chuẩn hóa thay đổi loại báo cáo của 80.460 dòng. Để nhận diện số dư đầu kỳ, hàm \texttt{is\_opening\_period\_label} tách riêng 20.355 dòng số dư đầu năm dạng \texttt{01/01/YYYY} khỏi số dư cuối kỳ. Với các lỗi OCR nghiêm trọng, hệ thống không xóa dòng gốc mà gắn \texttt{quality\_flag} lên 17.418 dòng để loại khỏi quá trình trả lời, gồm các ô số bị dính liền nhau (\texttt{glued\_numeric\_cell}), 945 dòng thuộc 33 bảng trình bày lại hoặc cột điều chỉnh (\texttt{restatement\_column}), các ô sai dấu phân cách và ô dịch dòng.
+
+\subsubsection{Dữ kiện tổ chức tín dụng theo Thông tư 49/2014}
+
+Ở mốc nền M0, toàn bộ 22 mã ngân hàng và công ty tài chính chưa có dữ kiện do biểu mẫu B0x/TCTD không dùng mã số Thông tư 200. Bộ trích xuất riêng trong \texttt{credit\_institution.py} đọc trực tiếp nhãn dòng và cấu trúc bảng cân đối kế toán, kết quả kinh doanh trên 411 báo cáo, thu được 65.333 dữ kiện (46.977 dòng CĐKT và 18.356 dòng KQKD). Các dòng chính được ánh xạ vào 19 khóa \texttt{bank\_item}, gồm 10 khóa dùng để trả lời và 9 khóa bổ sung phục vụ kiểm chứng kế toán. Số dư đầu năm trong báo cáo năm $Y$ được gắn về năm tài chính $Y-1$, còn quy ước dấu được lưu riêng ở trường \texttt{signed\_value}.
+
+Tầng lọc chất lượng cho nhánh ngân hàng gắn tổng cộng 2.131 cờ loại trừ trên bản dữ liệu đánh giá M4, gồm 1.253 dòng thuộc 8 tệp bản sao trùng, 447 dòng báo cáo giữa niên độ bị lẫn vào kho (HDB 2023), 175 ô dính số, 160 dòng mang sang trang, 70 dòng xung đột đơn vị và 26 ô số sai định dạng.
+
+\subsection{Phân giải câu hỏi và tầng lập kế hoạch đa lớp}
+
+\subsubsection{Lớp 0: Bộ đọc chung và phân giải có kiểu}
+
+Toàn bộ bước trích mã cổ phiếu, danh sách năm tài chính và phạm vi báo cáo được gom về một mô-đun duy nhất \texttt{src/pipeline/query.py} nhằm tránh sai lệch giữa truy xuất và suy luận. Khi câu hỏi không nêu phạm vi, hệ thống mặc định chọn báo cáo hợp nhất (hoặc báo cáo duy nhất với trường hợp EVF) và ghi lại giả định này trong phản hồi.
+
+Từ các tham số đã trích, mô-đun \texttt{resolution.py} phân loại câu hỏi vào một trong bốn trạng thái: đã phân giải (\texttt{resolved}), mơ hồ (\texttt{ambiguous}), ngoài phạm vi (\texttt{unsupported}) hoặc cần làm rõ (\texttt{needs\_clarification}). Lớp 0 xử lý trực tiếp tám chỉ tiêu và tỷ số cơ bản: doanh thu thuần, lợi nhuận sau thuế, tổng tài sản, vốn chủ sở hữu, biên lợi nhuận ròng, ROA, ROE và tăng trưởng doanh thu thuần. Trước khi chuyển sang các lớp lập kế hoạch, các bộ lọc sớm chặn những dạng yêu cầu nằm ngoài phạm vi như dự báo, khuyến nghị đầu tư, định giá, chỉ tiêu kế hoạch, so sánh ngưỡng có/không, tăng trưởng bình quân nhiều năm và các cụm dễ gây nhầm lẫn khái niệm như lợi nhuận chia cho cổ đông hoặc lợi nhuận từ công ty liên kết.
+
+\subsubsection{Lớp 1 và 2: Danh mục chỉ tiêu và chương trình xác định theo mẫu}
+
+Khi Lớp 0 từ chối nhưng câu hỏi vẫn thuộc phạm vi tài chính hợp lệ, hệ thống chuyển sang gói \texttt{src/financial/program/} không dùng LLM. Mỗi chương trình là một dãy bước bất biến \texttt{ProgramStep} (\texttt{\#0}, \texttt{\#1}, \dots) chỉ sử dụng 10 toán tử trong tập cho phép~\eqref{eq:dsl_ops}:
+\begin{equation}
+  \mathcal{O}_{\text{allow}} = \{\texttt{lookup}, \texttt{ratio}, \texttt{diff}, \texttt{pct\_change}, \texttt{sum}, \texttt{avg}, \texttt{max}, \texttt{min}, \texttt{argmax}, \texttt{argmin}\}
+  \label{eq:dsl_ops}
+\end{equation}
+Mỗi bước tính chỉ được tham chiếu tới các bước đứng trước nó. Bộ lập kế hoạch theo mẫu chỉ tạo chương trình khi toàn bộ từ ngữ trong câu hỏi đều khớp với tên công ty, kỳ thời gian, chỉ tiêu danh mục, toán tử hoặc danh sách từ đệm cho phép; nếu còn định ngữ lạ không giải thích được, hệ thống từ chối thay vì đoán.
+
+Với khối doanh nghiệp, danh mục gồm 55 dòng chỉ tiêu có từ khóa người dùng, một mục nội bộ cho công ty liên kết (mã 252) và ba chỉ tiêu dẫn xuất có hiển thị công thức: nợ vay (mã $320 + 338$), lợi nhuận thuần hoạt động tài chính (mã $21 - 22$, xác định dấu dòng 22 qua đẳng thức dòng 30 trên cùng bảng) và tỷ suất lợi nhuận trước thuế (mã $50$ chia doanh thu thuần). Ngoài tra cứu và tỷ số, Lớp 2 hỗ trợ so sánh hai công ty (\texttt{argmax}/\texttt{argmin}) và tổng hợp chuỗi nhiều năm trên một công ty (giá trị lớn nhất, nhỏ nhất, trung bình, tổng), với điều kiện từ chối nếu bất kỳ năm nào trong chuỗi bị thiếu, gắn cờ lỗi hoặc hai mốc trỏ về cùng một ngày số dư.
+
+Với khối ngân hàng, nhánh \texttt{bank.py} xử lý tách biệt 10 chỉ tiêu: tổng tài sản, tổng nợ phải trả, dư nợ cho vay khách hàng gộp, dự phòng rủi ro cho vay khách hàng, tiền gửi tại tổ chức tín dụng khác, tài sản cố định, tài sản cố định vô hình, tổng lợi nhuận trước thuế, lợi nhuận sau thuế và chi phí dự phòng rủi ro tín dụng. Mọi câu hỏi nêu tên ngân hàng đều không đi vào đường cơ sở Thông tư 200 hay Lớp 3; nếu chỉ tiêu nằm ngoài 10 mục trên, hệ thống trả về thông báo liệt kê các chỉ tiêu ngân hàng đang hỗ trợ.
+
+\subsubsection{Lớp 3: Lập kế hoạch bằng LLM có kiểm tra chéo}
+
+Lớp 3 (\texttt{llm\_planner.py}, \texttt{grounding.py}) là cấu hình thử nghiệm và mặc định tắt trong mã nguồn. Khi được bật, lớp này chỉ chạy sau khi các lớp xác định chưa trả lời và câu hỏi vượt qua bộ lọc. Cổng lọc chặn trước khi gọi mạng nếu câu hỏi thiếu mã công ty, thuộc nhóm ngân hàng/chứng khoán/bảo hiểm, không chứa chỉ tiêu nào trong danh mục, có hằng số khác năm tài chính hoặc chứa từ ngữ ngoài phạm vi giải thích.
+
+Khi gọi mô hình, câu hỏi được truyền dưới dạng trường dữ liệu JSON; phản hồi bắt buộc là một đối tượng JSON duy nhất chỉ định phép toán, chỉ tiêu, công ty và kỳ (hoặc quyết định từ chối), không chứa con số nào ngoài số nguyên năm và không chứa văn bản trả lời người dùng. Sau bước kiểm tra định dạng, mô-đun \texttt{grounding.py} chạy sáu phép đối chiếu độc lập với câu hỏi gốc: chỉ tiêu phải có mặt trong câu hỏi và đúng thứ tự tử/mẫu số với phép chia; mọi chỉ tiêu nêu ra đều được dùng; tập công ty và thứ tự phép trừ khớp câu hỏi; tập năm và số dư đầu kỳ khớp; câu hỏi có từ khóa phép toán hợp lệ (không cộng dồn số dư nhiều năm nếu từ \textit{tổng} chỉ thuộc tên dòng); và đơn vị phù hợp. Bất kỳ phép đối chiếu nào thất bại đều khiến kế hoạch bị đánh dấu \texttt{REJECTED} trước khi thực thi. Bảng~\ref{tab:planner_layers} tóm tắt phân công giữa bốn lớp xử lý.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{1.6cm} L p{3.4cm}}
+    \toprule
+    Lớp xử lý & Dùng LLM & Phạm vi chỉ tiêu và phép toán & Điều kiện và chốt an toàn \\
+    \midrule
+    Lớp 0 (\texttt{resolution}) & Không & 8 chỉ tiêu và tỷ số cơ bản theo Thông tư 200. & Phân giải bốn trạng thái và chặn các yêu cầu ngoài phạm vi. \\
+    Lớp 1--2 DN (\texttt{program}) & Không & 56 dòng TT200, 3 chỉ tiêu dẫn xuất; 10 toán tử cho phép, so sánh 2 CTy, chuỗi năm. & Giải thích hết từ ngữ trong câu hỏi; chặn chuỗi thiếu năm hoặc trùng ngày số dư. \\
+    Lớp 1--2 NH (\texttt{bank.py}) & Không & 10 chỉ tiêu CĐKT và KQKD theo TT49 cho 21 NHTM và EVF. & Tách biệt khỏi TT200 và Lớp 3; kiểm tra đẳng thức ngân hàng trước khi trả số. \\
+    Lớp 3 & Có (mặc định tắt) & Cùng không gian chương trình với Lớp 1--2 DN cho các cách diễn đạt linh hoạt hơn. & Chỉ đề xuất kế hoạch, có kiểm tra chéo và gắn nhãn ``thử nghiệm''. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Phân công nhiệm vụ và chốt an toàn giữa các lớp xử lý câu hỏi trong FinRAG.}
+  \label{tab:planner_layers}
+\end{table}
+
+\subsection{Truy xuất dữ kiện, vết tính toán và kiểm chứng độc lập}
+
+Với mỗi bước tra cứu, \texttt{RetrievalEngine} lọc ứng viên theo mã cổ phiếu, năm tài chính, phạm vi, loại báo cáo, mã chỉ tiêu và loại toàn bộ dòng có \texttt{quality\_flag}. Khi cùng một năm tài chính xuất hiện ở nhiều báo cáo (báo cáo năm đó và cột so sánh trong báo cáo năm sau), hệ thống ưu tiên báo cáo mới nhất để cập nhật số liệu điều chỉnh hồi tố; nếu ngay trong báo cáo mới nhất xuất hiện hai giá trị khác nhau, hệ thống từ chối. Bộ thực thi quy đổi các toán hạng tiền tệ về đơn vị đồng theo \texttt{unit\_scale}, thực hiện phép tính và tạo đối tượng \texttt{ExecutionTrace} lưu từng bước \texttt{CalculationStep} gồm phép toán, danh sách mã toán hạng (tham chiếu tới \texttt{fact\_id} thật hoặc bước trước), giá trị đầu vào và đầu ra.
+
+Trước khi trả lời, \texttt{VerificationEngine} thực hiện bốn nhóm kiểm tra độc lập:
+\begin{enumerate}[leftmargin=1.4cm, itemsep=0.2em]
+  \item \textbf{Đọc lại câu hỏi độc lập:} Tự trích lại mã cổ phiếu, năm và phạm vi từ văn bản câu hỏi gốc để đối chiếu với kết quả của bộ suy luận.
+  \item \textbf{Kiểm tra số học, đơn vị và vết chứng cứ:} Tính lại giá trị cuối từ các toán hạng gốc, đối chiếu từng bước trong \texttt{ExecutionTrace} và xác nhận mọi toán hạng đều gắn với dữ kiện nguồn hợp lệ.
+  \item \textbf{Đối chiếu đẳng thức kế toán trên cùng báo cáo:} Kiểm tra quan hệ~\eqref{eq:tt200_identity} cùng các tổng dòng cha--con (nhóm 130, 150, 210, 230, 240, 250, 260, 310) cho doanh nghiệp Thông tư 200; kiểm tra các quan hệ~\eqref{eq:bank_id1}--\eqref{eq:bank_id3} và quan hệ lợi nhuận trước dự phòng cho ngân hàng Thông tư 49.
+  \item \textbf{Đối chiếu cột so sánh đa năm:} So khớp giá trị được chọn với cùng chỉ tiêu trong cột so sánh ở báo cáo khác để cảnh báo khi có điều chỉnh hồi tố.
+\end{enumerate}
+
+Một phép kiểm có thể đạt, thất bại, phát cảnh báo hoặc ghi nhận chưa chạy. Tổng hợp lại, kết quả nhận trạng thái \texttt{VERIFIED} khi mọi phép kiểm trọng yếu đã chạy đều đạt và không có cảnh báo; nhận \texttt{WARNING} khi có lưu ý về phương pháp (như ROA, ROE dùng số dư cuối kỳ) hoặc số liệu điều chỉnh hồi tố; và nhận \texttt{REJECTED} kèm ẩn con số khi có ít nhất một phép kiểm trọng yếu thất bại. Cần lưu ý trạng thái \texttt{VERIFIED} chỉ xác nhận các phép kiểm liệt kê đã đạt, không loại trừ lỗi ảnh hưởng đồng thời tới cả bảng (chẳng hạn sai cột hoặc sai đơn vị toàn bảng). Hình~\ref{fig:provenance_verify} minh họa chuỗi truy vết từ tệp OCR đến trạng thái kiểm chứng.
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    pnode/.style={rectangle, rounded corners=4pt, draw=finnavy, thick, fill=finbluebg, minimum height=0.82cm, align=center, font=\scriptsize\bfseries, inner sep=5pt},
+    chk/.style={rectangle, rounded corners=4pt, draw=finslate, fill=white, text width=3.1cm, align=center, font=\scriptsize, inner sep=5pt},
+    st/.style={rectangle, rounded corners=5pt, draw=#1, thick, fill=#1!10, text width=3.05cm, align=center, font=\scriptsize, inner sep=5pt},
+    arr/.style={-{Stealth[length=5pt, width=4.5pt]}, thick, draw=finnavy}
+  ]
+    \node[pnode] (p1) {Tệp OCR gốc\\(\texttt{source\_path})};
+    \node[pnode, right=0.42cm of p1] (p2) {Trang \& Bảng\\(\texttt{page, table\_id})};
+    \node[pnode, right=0.42cm of p2] (p3) {Dòng \& Mã số\\(\texttt{row\_id, line\_code})};
+    \node[pnode, right=0.42cm of p3] (p4) {Dữ kiện sạch\\(\texttt{fact\_id, scale})};
+    \node[pnode, right=0.42cm of p4] (p5) {Vết tính toán\\(\texttt{ExecutionTrace})};
+    \node[pnode, fill=finnavy, text=white, right=0.42cm of p5] (p6) {Kết quả sơ bộ\\(\texttt{FinancialResult})};
+
+    \draw[arr] (p1) -- (p2);
+    \draw[arr] (p2) -- (p3);
+    \draw[arr] (p3) -- (p4);
+    \draw[arr] (p4) -- (p5);
+    \draw[arr] (p5) -- (p6);
+
+    \node[font=\scriptsize\bfseries, text=finnavy, anchor=west] at ($(p1.north west)+(0,0.3)$)
+      {A. Chuỗi truy vết nguồn dữ kiện};
+
+    \node[chk, below=1.05cm of p1, xshift=1.1cm] (c1) {\textbf{1. Đọc lại câu hỏi}\\Đối chiếu mã CK, năm, phạm vi};
+    \node[chk, right=0.45cm of c1] (c2) {\textbf{2. Số học \& Vết}\\Tính lại từ toán hạng, kiểm tra \texttt{fact\_id}};
+    \node[chk, right=0.45cm of c2] (c3) {\textbf{3. Đẳng thức kế toán}\\TT200 ($270=300+400$)\\TT49 (LNST, Cho vay)};
+    \node[chk, right=0.45cm of c3] (c4) {\textbf{4. So sánh \& Chất lượng}\\Đối chiếu năm sau, chặn cờ OCR/đơn vị};
+
+    \begin{scope}[on background layer]
+      \node[rectangle, rounded corners=7pt, draw=finblue, dashed, thick, fill=fingraybg,
+            fit=(c1)(c2)(c3)(c4), inner sep=8pt,
+            label={[font=\scriptsize\bfseries, text=finblue]above:B. Tầng kiểm chứng (\texttt{VerificationEngine})}] (vframe) {};
+    \end{scope}
+
+    \draw[arr, draw=finblue] (p6.south) |- ($(vframe.north east)+(-0.8,0.34)$) -- ($(vframe.north east)+(-0.8,0)$);
+
+    \node[st=finok, below=0.9cm of c2, xshift=-1.45cm] (s_ok) {
+      {\color{finok}\textbf{VERIFIED}}\\
+      Mọi phép kiểm trọng yếu đạt, không cảnh báo. Hiển thị số và nguồn.
+    };
+    \node[st=finwarn, right=0.7cm of s_ok] (s_warn) {
+      {\color{finwarn!85!black}\textbf{WARNING}}\\
+      Không có lỗi trọng yếu; kèm lưu ý phương pháp, hồi tố hoặc \texttt{NOT\_RUN}.
+    };
+    \node[st=finfail, right=0.7cm of s_warn] (s_rej) {
+      {\color{finfail}\textbf{REJECTED}}\\
+      Có phép kiểm trọng yếu thất bại. Ẩn con số và nêu lý do.
+    };
+
+    \draw[arr, draw=finok] (vframe.south -| s_ok.north) -- (s_ok.north);
+    \draw[arr, draw=finwarn] (vframe.south -| s_warn.north) -- (s_warn.north);
+    \draw[arr, draw=finfail] (vframe.south -| s_rej.north) -- (s_rej.north);
+  \end{tikzpicture}%
+  }
+  \caption{Chuỗi truy vết nguồn dữ kiện OCR và luồng quyết định trạng thái kiểm chứng.}
+  \label{fig:provenance_verify}
+\end{figure}
+
+\subsection{Dịch vụ ứng dụng và giao diện đối chiếu 5 tầng}
+
+Dịch vụ hỏi đáp điều phối các bước xử lý và lấy thêm những dòng cùng báo cáo để chạy các phép kiểm kế toán. Kết quả hiển thị số theo quy ước Việt Nam, chẳng hạn 62.848,79 tỷ đồng, và giữ giá trị chi tiết để người dùng đối chiếu.
+
+Trên giao diện Streamlit (\texttt{ui/app.py}, \texttt{ui/theme.py}), câu trả lời được trình bày cố định theo năm tầng: phân giải câu hỏi và giả định đã áp dụng; kết quả kèm công thức thế số; bảng kiểm chứng nhóm theo trạng thái; bảng chứng cứ chỉ rõ mã dòng, nhãn gốc, trang, bảng và tệp nguồn; cuối cùng là thông tin kỹ thuật gồm lớp thực thi, độ trễ và dữ liệu JSON. Toàn bộ nhãn OCR và thông báo lỗi đều đi qua hàm thoát ký tự HTML \texttt{\_esc()} để tránh chèn mã HTML từ văn bản báo cáo.
+
+% ============================================================================
+% CHUONG 4: THUC NGHIEM VA DANH GIA
+% ============================================================================
+\section{THỰC NGHIỆM VÀ ĐÁNH GIÁ}
+
+\subsection{Thiết lập thực nghiệm và phân tách nguồn đánh giá}
+
+Các thực nghiệm dùng Python 3.11.9 trên Windows 11. Cấu hình bật Lớp 3 dùng mô hình \texttt{openai/gpt-oss-120b} qua Groq, với nhiệt độ 0, giới hạn 2.048 token đầu ra và chỉ dẫn hệ thống cố định.
+
+Để tránh nhầm lẫn giữa kiểm tra kỹ thuật nội bộ và đánh giá độc lập, FinRAG tách riêng bốn nguồn số liệu:
+\begin{enumerate}[leftmargin=1.4cm, itemsep=0.2em]
+  \item \textbf{Kiểm thử và hồi quy nội bộ.} Gồm các bộ kiểm thử tự xây dựng cho từng thành phần (truy xuất, suy luận, kiểm chứng) nhằm phát hiện lỗi khi thay đổi mã; số liệu tổng hợp trình bày ở Bảng~\ref{tab:regression_benchmarks}.
+  \item \textbf{Tập phát triển (766 câu).} Dùng để đo biến động độ phủ và phân tích lỗi trong quá trình mở rộng hệ thống, tách biệt hoàn toàn với tập niêm phong.
+  \item \textbf{Silver v2 (148 nhãn).} Bộ hồi quy chia theo công ty, nhãn do mô hình ngôn ngữ lập từ trang OCR gốc và chưa qua người kiểm định; trong đó 24 nhãn từng được rà lại từ đầu ra hệ thống (gồm 17 nhãn mang dấu lập hoặc sửa sau khi quan sát kết quả).
+  \item \textbf{Holdout v1 (244 câu đo thực tế).} Rút từ 246 câu niêm phong trước mốc M4 sau khi loại hai câu lộ sớm. Mã nguồn và kho dữ kiện được cố định trước khi gán nhãn; đáp án tham chiếu được tính bằng kịch bản độc lập từ các toán hạng OCR (chưa có người kiểm định), và mỗi cấu hình chỉ đo một lần.
+\end{enumerate}
+
+Bảng~\ref{tab:regression_benchmarks} tổng hợp kết quả các bộ kiểm thử và kiểm tra hồi quy nội bộ.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{>{\bfseries}p{3.3cm} L}
+    \toprule
+    Bộ kiểm tra & Kết quả \\
+    \midrule
+    Kiểm thử tự động & 1.986 ca đạt, 0 lỗi và 3 ca bỏ qua do thiếu quyền tạo liên kết tượng trưng trên Windows. \\
+    Truy xuất & Trên 100 truy vấn, Recall@1 đạt 92\% và Recall@5 đạt 98\%. \\
+    Suy luận & Đạt 30/30 ca, gồm 25 ca hợp lệ và 5 ca từ chối. \\
+    Kiểm chứng & Chấp nhận 30/30 ca hợp lệ và chặn 30/30 ca có lỗi được chèn. \\
+    Silver v2 & Đạt 147/148 ca ở mỗi cấu hình. Hệ thống từ chối một ca vì phép đối chiếu tổng nguồn vốn không đạt, trong khi nhãn chờ một lý do từ chối khác. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Kết quả kiểm thử và hồi quy nội bộ của FinRAG.}
+  \label{tab:regression_benchmarks}
+\end{table}
+
+\subsection{Tiến triển độ phủ trên tập phát triển (766 câu)}
+
+Ở mốc nền M0, hệ thống trả lời 142/1.012 câu (14,0\%, đo trước khi tách 246 câu niêm phong), nhưng chứa nhiều câu gán nhầm chỉ tiêu do khớp từ khóa lỏng. Sau khi hoàn thiện phân giải có kiểu ở M1--M3 (Lớp 0 giữ lại 31 câu hợp lệ trên tập phát triển 766 câu) và bổ sung Lớp 1--2, độ phủ trên cùng tập 766 câu tăng đều qua từng đợt phát triển: từ 111 câu (14,5\%) đầu M4 lên 141 câu (18,4\%, Wilson 95\%: 15,8\%--21,3\%) sau mở rộng danh mục doanh nghiệp và chuẩn hóa LCTT; lên 166 câu (21,7\%, Wilson 95\%: 18,9\%--24,7\%) sau khi bổ sung chuỗi nhiều năm và ba chỉ tiêu dẫn xuất; đạt \textbf{195/766 câu} (25,5\%, Wilson 95\%: 22,5\%--28,7\%; gồm 123 \texttt{SUCCESS}, 72 \texttt{WARNING}, 570 \texttt{ERROR}, 1 \texttt{REJECTED}) sau tích hợp 10 chỉ tiêu ngân hàng pha 2 (thêm 29 câu mới).
+
+Khi bật Lớp 3, hệ thống trả lời thêm ba câu về hiệu số giữa hai công ty. Độ phủ đạt \textbf{198/766 câu}, tương ứng 25,8\%, với khoảng tin cậy Wilson 95\% từ 22,9\% đến 29,1\%. Hình~\ref{fig:dev_coverage} trình bày các lần đo trên cùng tập phát triển.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      ybar,
+      bar shift=0pt,
+      width=0.88\textwidth,
+      height=5.9cm,
+      bar width=24pt,
+      ymin=0, ymax=31,
+      ylabel={Tỷ lệ câu hỏi được trả lời (\%)},
+      xtick={1,2,3,4,5},
+      xticklabels={
+        \shortstack{M4 ban đầu\\111/766},
+        \shortstack{Mở rộng DN\\141/766},
+        \shortstack{Đa kỳ \& Suy ra\\166/766},
+        \shortstack{+ Ngân hàng\\195/766},
+        \shortstack{+ LLM Lớp 3\\198/766}
+      },
+      x tick label style={font=\scriptsize, align=center},
+      y tick label style={font=\small},
+      ylabel style={font=\small},
+      ymajorgrids=true,
+      grid style={dashed, gray!35},
+      enlarge x limits=0.14,
+      nodes near coords,
+      point meta=explicit symbolic,
+      every node near coord/.append style={font=\footnotesize\bfseries, yshift=2pt}
+    ]
+      \addplot[fill=finblue!50, draw=finblue] coordinates {(1,14.5) [14,5\%]};
+      \addplot[fill=finblue!72, draw=finblue] coordinates {(2,18.4) [18,4\%]};
+      \addplot[fill=finblue, draw=finnavy] coordinates {(3,21.7) [21,7\%]};
+      \addplot[fill=finnavy, draw=finnavy] coordinates {(4,25.5) [25,5\%]};
+      \addplot[fill=finok, draw=finok!80!black] coordinates {(5,25.8) [25,8\%]};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Tiến triển độ phủ trên 766 câu tập phát triển qua các đợt của mốc M4 (độ phủ không phải độ chính xác; mốc nền M0 trước khi tách tập niêm phong là 142/1.012 = 14,0\%).}
+  \label{fig:dev_coverage}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{L r}
+    \toprule
+    Lớp xử lý & Số câu được trả lời \\
+    \midrule
+    Lớp 0 -- Phân giải cơ bản & 27 \\
+    Lớp 1 -- Tra cứu theo danh mục & 83 \\
+    Lớp 2 -- Lập chương trình theo mẫu & 85 \\
+    Lớp 3 -- Lập kế hoạch bằng LLM & 3 \\
+    \midrule
+    Tổng & 198 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Số câu do từng lớp trả lời trong cấu hình bật Lớp 3 trên tập phát triển.}
+  \label{tab:dev_layer_breakdown}
+\end{table}
+
+Trong lần đo này, 13 lượt gọi Lớp 3 dùng phản hồi đã lưu, nên thời gian của lần đo không phản ánh độ trễ gọi mô hình qua mạng. Trong một lần chạy riêng có 29 lượt gọi mới, trung vị thời gian gọi là 1,57 giây. Bảng~\ref{tab:dev_layer_breakdown} cho biết số câu do từng lớp trả lời.
+
+\subsection{Hiệu quả phát hiện lỗi OCR và ví dụ truy vấn thực tế}
+
+Các phép kiểm chứng kế toán đã tự động phát hiện và chặn nhiều lỗi nhận dạng thật trong kho dữ liệu. Khi quét thử 1.426 truy vấn về dòng 440 (tổng cộng nguồn vốn) trên khối doanh nghiệp Thông tư 200, phép đối chiếu dòng 440 với dòng 270 và tổng $300 + 400$ đã chặn \texttt{REJECTED} 8 trường hợp OCR đọc sai chữ số, gồm GAS 2015, GAS 2017, GEX 2016, FPT 2017 riêng, DXG 2018, OGC 2020 riêng và HBC 2023 (cả hợp nhất lẫn riêng). Trường hợp GAS năm 2015 cũng xuất hiện trong bộ hồi quy Silver v2.
+
+Trên 65.333 dữ kiện ngân hàng Thông tư 49, kết quả kiểm tra sáu đẳng thức trên các dòng không gắn cờ (sai số làm tròn 1 đơn vị in) cho thấy: tổng tài sản bằng tổng nợ và vốn chủ sở hữu đạt 765/0; tổng tài sản bằng nợ cộng vốn chủ sở hữu đạt 767/4 (phát hiện trường hợp lợi ích cổ đông không kiểm soát nằm ngoài vốn chủ sở hữu tại SHB và làm tròn tại NVB 2016); lợi nhuận sau thuế bằng lợi nhuận trước thuế trừ thuế đạt 793/2, bắt đúng lỗi OCR dịch hàng thuế ở báo cáo riêng EIB 2020--2021; và kiểm tra lợi nhuận trước thuế sau dự phòng đạt 740/41 (phát hiện các dòng đặc thù tại SHB 2020 riêng, MSB 2015, NVB). Nhờ chạy các kiểm tra này ở pha 2, các báo cáo bị lệch dòng như EIB 2020 riêng và SHB 2020 riêng đều bị ẩn số an toàn.
+
+Bảng~\ref{tab:examples} minh họa cách FinRAG xử lý một số truy vấn đại diện. Riêng với câu tăng trưởng doanh thu thuần FPT năm 2024, hai toán hạng ở mã 10, trang OCR 13 của báo cáo hợp nhất từng năm là 62.848.794.351.367 đồng (2024) và 52.617.900.827.385 đồng (2023), cho kết quả hiển thị $+19{,}44\%$ ở trạng thái \texttt{VERIFIED}.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{L p{2.7cm} p{2.9cm} p{2.4cm}}
+    \toprule
+    \textbf{Câu hỏi tiếng Việt} & \textbf{Nhánh xử lý} & \textbf{Kết quả hiển thị} & \textbf{Trạng thái} \\
+    \midrule
+    Doanh thu thuần FPT năm 2024 & Lớp 0 (Mã 10) & 62.848,79 tỷ đồng & \textbf{\color{finok}VERIFIED} \\
+    Biên lợi nhuận ròng FPT năm 2024 & Lớp 0 (tỷ số 60/10) & 15,00\% & \textbf{\color{finok}VERIFIED} \\
+    Tăng trưởng doanh thu FPT năm 2024 & Lớp 0 (YoY) & +19,44\% & \textbf{\color{finok}VERIFIED} \\
+    ROE VNM năm 2023 & Lớp 0 (cột so sánh 2024) & Tính theo VCSH cuối kỳ & \textbf{\color{finwarn!85!black}WARNING} (phương pháp, đẳng thức) \\
+    Lợi nhuận gộp của FPT năm 2024 & Lớp 1 (Mã 20) & 23,70 nghìn tỷ đồng & \textbf{\color{finok}VERIFIED} \\
+    Công ty nào có doanh thu thuần cao hơn năm 2024, FPT hay VNM? & Lớp 2 (\texttt{argmax}) & FPT (62.848,79 tỷ đồng) & \textbf{\color{finok}VERIFIED} \\
+    Doanh thu thuần VCB năm 2024 & Lớp 1--2 NH (TT49) & Liệt kê chỉ tiêu ngân hàng được hỗ trợ & Từ chối \\
+    Nên mua cổ phiếu FPT không? & Bộ lọc đầu vào & Tư vấn đầu tư ngoài phạm vi & Từ chối \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Một số truy vấn minh họa cho các nhánh xử lý và trạng thái kiểm chứng của FinRAG.}
+  \label{tab:examples}
+\end{table}
+
+\subsection{Kết quả trên Holdout v1}
+
+Trong lần đo trên 244 câu của Holdout v1, hai cấu hình trả lời cùng 55 câu và không có lỗi làm gián đoạn phép đo.
+\begin{itemize}[leftmargin=1.4cm, itemsep=0.2em]
+  \item \textbf{Độ phủ và độ phủ an toàn:} Trả lời 55/244 câu (22,5\%; Wilson 95\%: 17,8\%--28,2\%), gồm 39 \texttt{SUCCESS} và 16 \texttt{WARNING} (3 câu từ Lớp 0, 34 câu từ Lớp 1 và 18 câu từ Lớp 2). Có 52/244 câu khớp nhãn tham chiếu (độ phủ an toàn 21,3\%, tương đương 94,5\% số câu được trả lời).
+  \item \textbf{Tỷ lệ sai vẫn qua kiểm chứng:} Ghi nhận \textbf{3/55 câu}, tương ứng 5,5\%. Khoảng tin cậy Wilson 95\% từ 1,9\% đến 14,9\%, tính theo công thức~\eqref{eq:vwr}. Cả ba trường hợp này đều rơi vào nhóm tra cứu một số liệu của doanh nghiệp phi ngân hàng.
+  \item \textbf{Hành vi từ chối:} Từ chối thừa 187/242 câu (77,3\%; Wilson 95\%: 71,6\%--82,1\%) và từ chối đúng cả hai câu mang nhãn phải từ chối.
+  \item \textbf{Tác động của Lớp 3:} Cấu hình bật Lớp 3 gọi mô hình hai lần, với trung vị 2,97 giây mỗi lượt gọi, và không bổ sung câu trả lời. Trên toàn bộ 244 câu, gồm cả câu bị từ chối sớm, trung vị độ trễ là 10,0 ms khi tắt và 14,1 ms khi bật.
+\end{itemize}
+
+Bảng~\ref{tab:holdout_breakdown} phân rã kết quả Holdout v1 theo từng loại câu hỏi và nhóm công ty kèm khoảng tin cậy Wilson 95\%. Hình~\ref{fig:holdout_chart} đối chiếu khoảng tin cậy của tỷ lệ sai vẫn qua kiểm chứng với ngưỡng nghiệm thu 5\%.
+
+\begin{table}[htbp]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabularx}{\textwidth}{>{\bfseries}L r r r r r}
+    \toprule
+    Phân nhóm (Holdout v1) & Tổng & Trả lời (Wilson 95\%) & Khớp nhãn & Sai qua XM (Wilson 95\%) & Từ chối thừa \\
+    \midrule
+    \textbf{Toàn tập (Tắt/Bật L3)} & \textbf{244} & \textbf{55 (22,5\%)} \scriptsize[17,8--28,2] & \textbf{52} & \textbf{3/55 (5,5\%)} \scriptsize[1,9--14,9] & \textbf{187/242 (77,3\%)} \\
+    \midrule
+    \multicolumn{6}{l}{\textit{Phân theo loại câu hỏi}} \\
+    Tra cứu 1 số liệu & 126 & 39 (31,0\%) \scriptsize[23,5--39,5] & 36 & 3/39 (7,7\%) \scriptsize[2,7--20,3] & 85/124 (68,5\%) \\
+    Tỷ số và biến động & 47 & 6 (12,8\%) \scriptsize[6,0--25,2] & 6 & 0/6 (0,0\%) \scriptsize[0,0--39,0] & 41/47 (87,2\%) \\
+    Lọc và so sánh & 52 & 10 (19,2\%) \scriptsize[10,8--31,9] & 10 & 0/10 (0,0\%) \scriptsize[0,0--27,8] & 42/52 (80,8\%) \\
+    Tổng hợp & 19 & 0 (0,0\%) \scriptsize[0,0--16,8] & 0 & 0/0 (--) & 19/19 (100,0\%) \\
+    \midrule
+    \multicolumn{6}{l}{\textit{Phân theo nhóm công ty}} \\
+    Doanh nghiệp phi ngân hàng & 159 & 47 (29,6\%) \scriptsize[23,0--37,1] & 44 & 3/47 (6,4\%) \scriptsize[2,2--17,2] & 110/157 (70,1\%) \\
+    Ngân hàng và TCTD & 84 & 8 (9,5\%) \scriptsize[4,9--17,7] & 8 & 0/8 (0,0\%) \scriptsize[0,0--32,4] & 76/84 (90,5\%) \\
+    Hỗn hợp & 1 & 0 (0,0\%) \scriptsize[0,0--79,4] & 0 & 0/0 (--) & 1/1 (100,0\%) \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Kết quả theo nhóm câu hỏi trên Holdout v1. Hai cấu hình cho cùng số liệu.}
+  \label{tab:holdout_breakdown}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[x=0.63cm,y=0.85cm]
+    \draw[->, gray] (0,0) -- (20.2,0);
+    \foreach \tick in {0,5,10,15,20} {
+      \draw[gray] (\tick,0.08) -- (\tick,-0.08)
+        node[below,font=\footnotesize] {\tick\%};
+    }
+    \draw[densely dashed, finnavy] (5,0) -- (5,1.62);
+    \node[above,font=\footnotesize,text=finnavy] at (5,1.62) {Ngưỡng M4};
+    \draw[finfail,line width=1.15pt] (1.87,0.95) -- (14.85,0.95);
+    \draw[finfail] (1.87,0.81) -- (1.87,1.09);
+    \draw[finfail] (14.85,0.81) -- (14.85,1.09);
+    \fill[finfail] (5.45,0.95) circle[radius=2.3pt];
+    \node[below right,font=\footnotesize,text=finfail] at (5.45,0.95) {5,5\%};
+    \node[above,font=\footnotesize] at (1.87,1.12) {1,9\%};
+    \node[above,font=\footnotesize] at (14.85,1.12) {14,9\%};
+  \end{tikzpicture}
+  \caption{Tỷ lệ sai vẫn qua kiểm chứng và khoảng tin cậy Wilson 95\% trên 55 câu được trả lời.}
+  \label{fig:holdout_chart}
+\end{figure}
+
+Tiêu chí nghiệm thu yêu cầu không có câu sai vẫn qua kiểm chứng và cận trên Wilson 95\% không quá 5\%. Cả hai cấu hình đều có ba câu sai qua kiểm chứng, với cận trên 14,9\% ở Hình~\ref{fig:holdout_chart}. Ngay cả nếu cả 55 câu được trả lời đều đúng, số câu vẫn dưới mức tối thiểu 73 theo~\eqref{eq:min_n}. Kết quả đo trên Holdout v1 không đạt yêu cầu nghiệm thu M4. Lớp 3 tiếp tục tắt cho bản phát hành.
+
+\subsection{Hai lỗi tái hiện trên tập phát triển}
+
+Kết quả tổng hợp Holdout v1 cho biết nhóm câu hỏi có lỗi. Nguyên nhân của từng câu sai chưa được xác định. Trên tập phát triển, dự án tái hiện được hai dạng lỗi sau.
+
+\begin{itemize}[leftmargin=1.4cm, itemsep=0.25em]
+  \item \textbf{Sai phạm vi báo cáo.} Một số tệp mang tên báo cáo riêng chứa trang in biểu mẫu hợp nhất. Trên tập phát triển, một câu hỏi về hàng tồn kho đã lấy nhầm số liệu hợp nhất theo cách này. Bản sửa đối chiếu phạm vi với tiêu đề và mã biểu mẫu trên trang OCR.
+  \item \textbf{Sai chỉ tiêu.} Khi câu hỏi yêu cầu lợi nhuận thuộc cổ đông công ty mẹ, doanh thu một sản phẩm hoặc số dư bình quân trong kỳ, hệ thống có thể chọn nhầm chỉ tiêu tổng hoặc số dư cuối kỳ. Bản sửa bổ sung kiểm tra ở bước đọc câu hỏi và bước kiểm chứng.
+\end{itemize}
+
+Khi thử lần lượt hai bản sửa trên 766 câu phát triển với Lớp 3 tắt, số câu được trả lời giảm từ 195 xuống 194 rồi 191. Bốn câu chuyển sang từ chối vì số liệu hoặc chỉ tiêu không phù hợp. Kết quả Silver v2 giữ ở 147/148. Các số liệu này thuộc bản thử nghiệm của hai bản sửa.
+
+% ============================================================================
+% CHUONG 5: KET LUAN
+% ============================================================================
+\clearpage
+\section{KẾT LUẬN}
+
+Dự án FinRAG đã xây dựng được một luồng hỏi đáp tài chính thống nhất cho báo cáo tài chính thường niên của 100 doanh nghiệp và ngân hàng niêm yết Việt Nam trong kho ViFinQA và TiniX. Hệ thống chuẩn hóa 431.287 dữ kiện phủ cả hai chuẩn Thông tư 200/133 (365.954 dữ kiện) và Thông tư 49/2014 (65.333 dữ kiện), tách bạch bước hiểu câu hỏi khỏi bước tính toán xác định bằng tập 10 toán tử cho phép~\eqref{eq:dsl_ops}, lưu vết tới đúng dòng, bảng, trang OCR và trình bày kết quả trên giao diện đối chiếu 5 tầng. Thực nghiệm trên kho dữ liệu thật cho thấy các đẳng thức kế toán giúp tự động phát hiện và chặn nhiều lỗi nhận dạng OCR tinh vi, như sai chữ số dòng tổng nguồn vốn ở GAS 2015 hay lệch hàng thuế ở báo cáo riêng EIB 2020--2021.
+
+Trong lần đo trên 244 câu của Holdout v1, cả hai cấu hình trả lời 55 câu, trong đó 52 câu khớp nhãn. Ba câu sai vẫn qua kiểm chứng khiến M4 không đạt yêu cầu nghiệm thu. Lớp 3 bổ sung ba câu trả lời trên tập phát triển và không bổ sung câu trả lời trên Holdout v1. Kết quả được diễn giải trong phạm vi bộ nhãn tham chiếu chưa qua người kiểm định.
+
+Hướng nghiên cứu tiếp theo là hoàn thiện việc kiểm tra phạm vi báo cáo và chỉ tiêu, xây dựng tập câu hỏi có người am hiểu kế toán kiểm định nhãn và thiết kế phép đo tách lỗi chọn chỉ tiêu, lấy dữ kiện và thực thi phép tính. Các bước này cần được rà soát trước khi mở rộng sang bảng thuyết minh.
+
+% ============================================================================
+% TAI LIEU THAM KHAO (CHUAN IEEE)
+% ============================================================================
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{TÀI LIỆU THAM KHẢO}
+\begin{thebibliography}{15}
+
+\bibitem{lewis2020rag}
+P.~Lewis, E.~Perez, A.~Piktus, F.~Petroni, V.~Karpukhin, N.~Goyal, H.~K\"{u}ttler, M.~Lewis, W.-t.~Yih, T.~Rockt\"{a}schel, S.~Riedel, and D.~Kiela, ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks,'' in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~33, pp.~9459--9474, 2020.
+
+\bibitem{robertson2009bm25}
+S.~Robertson and H.~Zaragoza, ``The Probabilistic Relevance Framework: BM25 and Beyond,'' \textit{Foundations and Trends in Information Retrieval}, vol.~3, no.~4, pp.~333--389, 2009.
+
+\bibitem{chen2021finqa}
+Z.~Chen, W.~Chen, C.~Smiley, S.~Shah, I.~Borova, D.~Langdon, R.~Moussa, M.~Beane, T.-H.~Huang, B.~Routledge, and W.~Y.~Wang, ``FinQA: A Dataset of Numerical Reasoning over Financial Data,'' in \textit{Proceedings of the 2021 Conference on Empirical Methods in Natural Language Processing (EMNLP)}, pp.~3697--3711, Nov.~2021.
+
+\bibitem{zhu2021tatqa}
+F.~Zhu, W.~Lei, Y.~Huang, C.~Wang, S.~Zhang, J.~Lv, F.~Feng, and T.-S.~Chua, ``TAT-QA: A Question Answering Benchmark on a Hybrid of Tabular and Textual Content in Finance,'' in \textit{Proceedings of the 59th Annual Meeting of the Association for Computational Linguistics (ACL-IJCNLP)}, pp.~3277--3287, Aug.~2021.
+
+\bibitem{hoang2026vinumqa}
+Hoang Bui Tuan Anh, Le Thanh Dat, Nguyen Duc Anh, and Tran Hong Viet, ``A Study on the Effectiveness of Small Language Models in Numerical Reasoning for Vietnamese Financial Texts,'' in \textit{Hội thảo khoa học Quốc gia về Trí tuệ nhân tạo (FJCAI)}, Cần Thơ, Việt Nam, Mar.~2026.
+
+\bibitem{sun2025docagent}
+L.~Sun, L.~He, S.~Jia, Y.~He, and C.~You, ``DocAgent: An Agentic Framework for Multi-Modal Long-Context Document Understanding,'' in \textit{Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing (EMNLP)}, Association for Computational Linguistics, pp.~17701--17716, 2025.
+
+\bibitem{wang2026finlongdocqa}
+Y.-C.~Wang, W.-A.~Wang, and C.-S.~Chen, ``FinLongDocQA: Document-Level Numerical Reasoning across Single and Multiple Tables in Financial Reports,'' \textit{arXiv preprint arXiv:2604.03664}, Apr.~2026.
+
+\bibitem{kim2024fsa}
+A.~G.~Kim, M.~Muhn, and V.~V.~Nikolaev, ``Financial Statement Analysis with Large Language Models,'' Becker Friedman Institute for Economics, University of Chicago Booth School of Business, Working Paper No.~2024-65, May~2024.
+
+\bibitem{pedinotti2026metagraph}
+P.~Pedinotti, P.~Baumann, N.~Jessurun, L.~Barrett, and E.~Santus, ``MetaGraph: A Large-Scale Meta-Analysis of GenAI in Financial NLP (2022--2025),'' \textit{arXiv preprint arXiv:2509.09544}, May~2026.
+
+\bibitem{wilson1927probable}
+E.~B.~Wilson, ``Probable Inference, the Law of Succession, and Statistical Inference,'' \textit{Journal of the American Statistical Association}, vol.~22, no.~158, pp.~209--212, 1927.
+
+\bibitem{vifinqa2025}
+DSKT-NOWJ, ``ViFinQA: Vietnamese Financial Question Answering Dataset,'' GitHub, 2025. [Online]. Available: \url{https://github.com/DSKT-NOWJ/ViFinQA}.
+
+\bibitem{tinix}
+TiniX AI, ``TiniX Vietnam OCR Annual Financial Statements,'' Hugging Face, 2025. [Online]. Available: \url{https://huggingface.co/datasets/tinixai/ocr_annual_financials}.
+
+\bibitem{tt200}
+Bộ Tài chính Việt Nam, \textit{Thông tư số 200/2014/TT-BTC hướng dẫn Chế độ kế toán Doanh nghiệp}, ban hành ngày 22/12/2014, Hà Nội, 2014.
+
+\bibitem{tt133}
+Bộ Tài chính Việt Nam, \textit{Thông tư số 133/2016/TT-BTC hướng dẫn Chế độ kế toán doanh nghiệp nhỏ và vừa}, ban hành ngày 26/08/2016, Hà Nội, 2016.
+
+\bibitem{tt49}
+Ngân hàng Nhà nước Việt Nam, \textit{Thông tư số 49/2014/TT-NHNN sửa đổi, bổ sung một số điều khoản của Chế độ báo cáo tài chính đối với các tổ chức tín dụng (Mẫu B0x/TCTD)}, ban hành ngày 31/12/2014, Hà Nội, 2014.
+
+\end{thebibliography}
+
+\end{document}
