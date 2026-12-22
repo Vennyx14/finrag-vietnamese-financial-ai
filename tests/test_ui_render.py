@@ -37,15 +37,18 @@ def test_esc_sanitization():
 
 
 def test_css_tokens_defined():
-    """Verify essential Impeccable tokens are in CSS."""
-    css = get_finrag_css()
-    assert "--bg-base" in css
-    assert "--surface-card" in css
-    assert "--font-mono" in css
-    assert "--verified-bg" in css
-    assert "--warning-bg" in css
-    assert "--rejected-bg" in css
-    assert "tabular-nums" in css
+    """Verify essential Impeccable tokens are in both Light and Dark CSS."""
+    for dark in (False, True):
+        css = get_finrag_css(dark_mode=dark)
+        assert "--bg-base" in css
+        assert "--surface-card" in css
+        assert "--font-mono" in css
+        assert "--verified-bg" in css
+        assert "--warning-bg" in css
+        assert "--rejected-bg" in css
+        assert "tabular-nums" in css
+    assert "#0B1120" in get_finrag_css(dark_mode=True)
+    assert "#F8FAFC" in get_finrag_css(dark_mode=False)
 
 
 def test_group_verification_checks():
@@ -318,3 +321,163 @@ def test_ui_text_claims_no_more_than_the_checks(monkeypatch):
     assert "Giá trị đầy đủ" in html
     assert "đều đạt" in html
     assert "Không có kiểm tra quan trọng nào thất bại" in html
+
+
+def _has_commonmark_indented_code_block(markdown_text: str) -> bool:
+    """Detect lines with 4+ leading spaces after a blank line (CommonMark <pre><code> trigger)."""
+    lines = markdown_text.splitlines()
+    for idx, line in enumerate(lines):
+        if line.startswith("    ") and line.strip():
+            if idx == 0 or not lines[idx - 1].strip():
+                return True
+    return False
+
+
+def test_rendered_html_never_triggers_commonmark_code_block(monkeypatch):
+    """Regression: multiline HTML passed to st.markdown must never become <pre><code> blocks."""
+    rendered = []
+    import streamlit as st
+    monkeypatch.setattr(st, "markdown", lambda text, **kwargs: rendered.append(text))
+
+    from ui.theme import (
+        planner_label_html,
+        render_header,
+        render_refusal_card,
+        render_showcase_banner,
+        render_tier_1_resolution,
+        render_tier_2_calculation,
+        render_tier_3_verification,
+        render_tier_4_evidence,
+        render_tier_5_audit,
+    )
+
+    render_header()
+    render_showcase_banner("Biên lợi nhuận ròng FPT năm 2024")
+
+    res_dto = ResolutionDTO(
+        status="resolved",
+        ticker="FPT",
+        fiscal_year=2024,
+        metric="net_margin",
+        assumptions=[],
+    )
+    render_tier_1_resolution(res_dto, ticker="FPT", fiscal_year=2024, statement_scope="consolidated")
+
+    calc = CalculationDTO(
+        metric="net_margin",
+        display_name="Biên lợi nhuận ròng",
+        operation="ratio",
+        formula="net_income / net_revenue",
+        formatted_value="15,00%",
+        raw_value_display="0,15 (tỷ số)",
+        unit="ratio",
+        answer_label=None,  # Empty _selection_html previously left a blank line before indented <div>
+    )
+    ev = EvidenceDTO(
+        fact_id="f1",
+        ticker="FPT",
+        fiscal_year=2024,
+        original_label="Lợi nhuận sau thuế",
+        value=3_000_000_000,
+        formatted_value="3.000.000.000 đồng",
+        page=10,
+        table_id="T1",
+        source_path="fpt.txt",
+    )
+    render_tier_2_calculation(calc, "FPT", fiscal_year=2024, evidence=[ev, ev])
+
+    verif_verified = VerificationDTO(
+        status="VERIFIED",
+        overall_pass=True,
+        summary="OK",
+        warnings=[],  # Empty warnings_html previously left a blank line before indented grid
+        checks=[
+            VerificationCheckDTO(name="numerical_oracle", status="PASS", severity="CRITICAL", message="OK"),
+            VerificationCheckDTO(name="result_year", status="PASS", severity="CRITICAL", message="OK"),
+            VerificationCheckDTO(name="independent_scope_parse", status="NOT_RUN", severity="INFO", message="Not run"),
+        ],
+    )
+    render_tier_3_verification(verif_verified)
+    render_tier_4_evidence([ev], latency_ms=12.5)
+
+    resp = FinRAGResponse(
+        query="Nên mua cổ phiếu FPT không?",
+        status=ResponseStatus.ERROR,
+        error_category=ErrorCategory.USER_INPUT_ERROR,
+        error_message="Ngoài phạm vi hỗ trợ.",
+        resolution=ResolutionDTO(status="unsupported"),
+    )
+    render_refusal_card(resp)
+    render_tier_5_audit(resp)
+
+    for block in rendered:
+        assert not _has_commonmark_indented_code_block(block), f"Indented code block risk:\n{block}"
+
+
+def test_group_badges_distinguish_pass_with_not_run_from_all_not_run():
+    """Groups with PASS + NOT_RUN (zero FAIL/WARN) should show PASS with explicit not-run count."""
+    from ui.theme import _render_check_groups_html
+
+    groups = {
+        "Kỳ kế toán & Niên độ": [
+            VerificationCheckDTO(name="result_year", status="PASS", severity="CRITICAL", message="OK"),
+            VerificationCheckDTO(name="comparative_check", status="NOT_RUN", severity="INFO", message="N/A"),
+        ],
+        "Pháp nhân & Phạm vi": [
+            VerificationCheckDTO(name="independent_scope_parse", status="NOT_RUN", severity="INFO", message="N/A"),
+        ],
+        "Công thức & Quy chuẩn": [
+            VerificationCheckDTO(name="methodology", status="WARNING", severity="WARNING", message="Warn"),
+        ],
+    }
+    html = _render_check_groups_html(groups)
+    assert "1/1 chạy đạt" in html
+    assert "1 không áp dụng" in html
+    assert "✓ PASS" in html
+    assert "– NOT RUN" in html
+    assert "⚠ WARN" in html
+
+
+def test_tier1_localizes_base_metrics_and_handles_unsupported_cleanly(monkeypatch):
+    """Tier 1 shows Vietnamese metric names and neutral dashes on unsupported refusals."""
+    rendered = []
+    import streamlit as st
+    monkeypatch.setattr(st, "markdown", lambda text, **kwargs: rendered.append(text))
+    from ui.theme import render_tier_1_resolution
+
+    render_tier_1_resolution(
+        ResolutionDTO(status="resolved", ticker="FPT", fiscal_year=2024, metric="net_margin"),
+        ticker="FPT",
+        fiscal_year=2024,
+        statement_scope="consolidated",
+    )
+    assert "Biên lợi nhuận ròng" in rendered[-1]
+
+    rendered.clear()
+    render_tier_1_resolution(
+        ResolutionDTO(status="unsupported", ticker=None, fiscal_year=None, metric=None),
+        ticker=None,
+        fiscal_year=None,
+        statement_scope=None,
+    )
+    out = rendered[-1]
+    assert "—" in out
+    assert ">Chỉ tiêu chuẩn<" not in out
+    assert "Báo cáo Hợp nhất" not in out
+
+
+def test_tier5_uses_semantic_trust_badge_instead_of_python_bool(monkeypatch):
+    rendered = []
+    import streamlit as st
+    monkeypatch.setattr(st, "markdown", lambda text, **kwargs: rendered.append(text))
+    from ui.theme import render_tier_5_audit
+
+    resp = FinRAGResponse(
+        query="Doanh thu thuần FPT năm 2024",
+        status=ResponseStatus.SUCCESS,
+        is_trusted=True,
+        latency_ms=10.0,
+    )
+    render_tier_5_audit(resp)
+    assert "Độ tin cậy: <strong>True</strong>" not in rendered[0]
+

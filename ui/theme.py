@@ -1,22 +1,22 @@
 """FinRAG UI Theme, Design Tokens, and 5-Tier Component Renderers.
 
-Follows Impeccable principles (Paul Bakaus design language - Operate Mode):
-- Eliminates AI slop: crisp, analytical institutional financial terminal (no glowing gradients, no nested card fluff).
-- Explicit mental model: 5 clearly demarcated tiers representing FinRAG's internal pipeline:
+Presentation-only styling and HTML renderers for FinRAG's Financial Research Workbench:
+- Explicit 5-tier mental model aligned with FinRAG's deterministic pipeline:
     Tầng 01: Phân giải ý định & Giả định (Intent Resolution)
     Tầng 02: Kết quả tài chính & Công thức thế số (Calculation & Substituted Formula Trace)
-    Tầng 03: Kiểm định tính toàn vẹn 5 lớp độc lập (Layered Verification Audit)
+    Tầng 03: Kiểm định tính toàn vẹn 5 lớp (Layered Verification Audit)
     Tầng 04: Dẫn chứng & Chuỗi xuất xứ BCTC (Evidence Provenance Inspector)
-    Tầng 05: Đối soát kỹ thuật & Hợp đồng dữ liệu (Institutional Audit Trail)
-- Streamlit widget overrides: ensures crisp contrast regardless of browser theme (light/dark).
-- Strict XSS defense: all dynamic strings (OCR labels, tickers, messages) are safely escaped.
-- WCAG AAA/AA compliant contrast across all surfaces.
+    Tầng 05: Đối soát kỹ thuật & Hợp đồng dữ liệu (Audit Trail & Data Contract)
+- CommonMark-safe HTML cleaning: prevents indented multiline templates from rendering as <pre><code>.
+- Strict XSS defense: all dynamic strings (OCR labels, tickers, messages) are escaped with html.escape.
+- WCAG AA/AAA compliant light-mode slate & navy color system (see DESIGN.md).
 """
 
 import html
 from typing import Any, Dict, List, Optional
 import streamlit as st
 
+from src.application.explorer import CorpusSummaryDTO
 from src.application.models import (
     CalculationDTO,
     ErrorCategory,
@@ -29,6 +29,31 @@ from src.application.models import (
     format_vi_number,
 )
 
+METRIC_DISPLAY_NAMES_VI: Dict[str, str] = {
+    "net_revenue": "Doanh thu thuần",
+    "net_income": "Lợi nhuận sau thuế",
+    "total_assets": "Tổng tài sản",
+    "equity": "Vốn chủ sở hữu",
+    "net_margin": "Biên lợi nhuận ròng",
+    "roa": "ROA (Tỷ suất sinh lời trên tổng tài sản)",
+    "roe": "ROE (Tỷ suất sinh lời trên VCSH)",
+    "revenue_growth": "Tăng trưởng doanh thu thuần",
+}
+
+RESOLUTION_STATUS_VI: Dict[str, str] = {
+    "resolved": "RESOLVED · Đã phân giải",
+    "unsupported": "UNSUPPORTED · Ngoài phạm vi",
+    "ambiguous": "AMBIGUOUS · Chưa rõ ràng",
+    "needs_clarification": "NEEDS_CLARIFICATION · Cần bổ sung",
+}
+
+SCOPE_DISPLAY_VI: Dict[str, str] = {
+    "consolidated": "Báo cáo Hợp nhất",
+    "separate": "Báo cáo Riêng",
+    "aggregated": "Báo cáo Tổng hợp",
+    "other": "Báo cáo đơn lẻ (không ghi riêng/hợp nhất)",
+}
+
 
 def _esc(val: Any) -> str:
     """Safely escape text for HTML embedding."""
@@ -37,496 +62,953 @@ def _esc(val: Any) -> str:
     return html.escape(str(val))
 
 
-def get_finrag_css() -> str:
-    """Return custom CSS implementing the FinRAG Impeccable Design System."""
-    return """
-    <style>
-    /* =====================================================================
-       FINRAG DESIGN SYSTEM TOKENS (Institutional Financial Terminal)
-       ===================================================================== */
-    :root {
+def _clean_html(markup: str) -> str:
+    """Strip leading indentation and empty lines so st.markdown never emits <pre><code>."""
+    return "\n".join(line.strip() for line in markup.splitlines() if line.strip())
+
+
+def _render_html(markup: str) -> None:
+    """Render CommonMark-safe HTML through st.markdown."""
+    st.markdown(_clean_html(markup), unsafe_allow_html=True)
+
+
+def _localize_metric_name(metric: Optional[str]) -> str:
+    """Map internal snake_case metric keys to Vietnamese display names."""
+    if not metric:
+        return "—"
+    return METRIC_DISPLAY_NAMES_VI.get(metric, metric)
+
+
+def _format_warning_item_vi(warning_text: str) -> str:
+    """Provide a concise Vietnamese lead-in for common verification warning messages."""
+    lower = warning_text.lower()
+    escaped = _esc(warning_text)
+    if "closing-balance" in lower or "closing balance" in lower or "denominator" in lower:
+        return f"<strong>Quy ước mẫu số cuối kỳ:</strong> {escaped}"
+    if "accounting_identity" in lower or "270" in lower and ("300" in lower or "400" in lower):
+        return f"<strong>Chênh lệch cân đối kế toán:</strong> {escaped}"
+    if "comparative" in lower or "reconcil" in lower or "restat" in lower:
+        return f"<strong>Đối chiếu số liệu so sánh:</strong> {escaped}"
+    if "unit" in lower or "inferred" in lower:
+        return f"<strong>Đơn vị tính suy luận:</strong> {escaped}"
+    return escaped
+
+
+def get_finrag_css(dark_mode: bool = False, native_dark: bool = False) -> str:
+    """Return custom CSS implementing the FinRAG Financial Research Workbench design system."""
+    if dark_mode:
+        theme_tokens = """
+        --bg-base: #0B1120;
+        --surface-card: #111827;
+        --surface-subtle: #1E293B;
+        --surface-muted: #334155;
+        --surface-sidebar: #0F172A;
+
+        --text-primary: #F1F5F9;
+        --text-secondary: #CBD5E1;
+        --text-muted: #A8B8CC;
+
+        --border-subtle: #243247;
+        --border-strong: #334155;
+
+        --accent-navy: #1E3A8A;
+        --accent-blue: #60A5FA;
+        --accent-blue-subtle: #172554;
+        --accent-blue-border: #1D4ED8;
+
+        --btn-primary-bg: #2563EB;
+        --btn-primary-hover: #3B82F6;
+        --btn-bg: #111827;
+        --btn-hover-bg: #1E293B;
+        --btn-text: #E2E8F0;
+
+        --seg-active-bg: #1E3A8A;
+        --seg-active-text: #F8FAFC;
+        --seg-active-border: #60A5FA;
+
+        --code-bg: #1E293B;
+        --code-text: #93C5FD;
+        --json-bg: #0F172A;
+
+        --verified-bg: #052E1F;
+        --verified-text: #6EE7B7;
+        --verified-border: #065F46;
+
+        --warning-bg: #2C1A06;
+        --warning-text: #FCD34D;
+        --warning-border: #92400E;
+
+        --rejected-bg: #2D0F14;
+        --rejected-text: #FCA5A5;
+        --rejected-border: #991B1B;
+
+        --chip-pass-bg: #064E3B;
+        --chip-pass-text: #A7F3D0;
+        --chip-warn-bg: #451A03;
+        --chip-warn-text: #FDE68A;
+        --chip-fail-bg: #450A0A;
+        --chip-fail-text: #FECACA;
+        --chip-notrun-bg: #1E293B;
+        --chip-notrun-text: #CBD5E1;
+
+        --group-card-bg: rgba(15, 23, 42, 0.78);
+        --group-card-border: rgba(148, 163, 184, 0.2);
+
+        --showcase-bg: #172554;
+        --showcase-border: #1E40AF;
+        --showcase-text: #BFDBFE;
+
+        --ocr-highlight-bg: #172554;
+        --ocr-highlight-text: #F8FAFC;
+        --ocr-highlight-border: #3B82F6;
+        --ocr-highlight-accent: #60A5FA;
+        """
+    else:
+        theme_tokens = """
         --bg-base: #F8FAFC;
         --surface-card: #FFFFFF;
         --surface-subtle: #F1F5F9;
         --surface-muted: #E2E8F0;
+        --surface-sidebar: #FFFFFF;
 
-        --text-primary: #0F172A;    /* Contrast 17.8:1 on card (AAA) */
-        --text-secondary: #334155;  /* Contrast 10.3:1 on card (AAA) */
-        --text-muted: #475569;      /* Contrast 5.8:1 on subtle (AA compliant) */
+        --text-primary: #0F172A;
+        --text-secondary: #334155;
+        --text-muted: #475569;
 
         --border-subtle: #E2E8F0;
         --border-strong: #CBD5E1;
 
-        --accent-navy: #0F2744;     /* Deep Institutional Navy */
-        --accent-blue: #1D4ED8;     /* Financial Blue */
+        --accent-navy: #0F2744;
+        --accent-blue: #1D4ED8;
         --accent-blue-subtle: #EFF6FF;
+        --accent-blue-border: #BFDBFE;
+
+        --btn-primary-bg: #0F2744;
+        --btn-primary-hover: #1D4ED8;
+        --btn-bg: #FFFFFF;
+        --btn-hover-bg: #F8FAFC;
+        --btn-text: #1E293B;
+
+        --seg-active-bg: #0F2744;
+        --seg-active-text: #FFFFFF;
+        --seg-active-border: #0F2744;
+
+        --code-bg: #F1F5F9;
+        --code-text: #0F172A;
+        --json-bg: #F8FAFC;
 
         --verified-bg: #ECFDF5;
         --verified-text: #065F46;
         --verified-border: #A7F3D0;
 
         --warning-bg: #FFFBEB;
-        --warning-text: #78350F;   /* Contrast > 7.0:1 on warning-bg (AAA) */
+        --warning-text: #78350F;
         --warning-border: #FDE68A;
 
         --rejected-bg: #FEF2F2;
         --rejected-text: #991B1B;
         --rejected-border: #FECDD3;
 
+        --chip-pass-bg: #DCFCE7;
+        --chip-pass-text: #166534;
+        --chip-warn-bg: #FEF3C7;
+        --chip-warn-text: #78350F;
+        --chip-fail-bg: #FEE2E2;
+        --chip-fail-text: #991B1B;
+        --chip-notrun-bg: #F1F5F9;
+        --chip-notrun-text: #475569;
+
+        --group-card-bg: rgba(255, 255, 255, 0.92);
+        --group-card-border: rgba(15, 23, 42, 0.09);
+
+        --showcase-bg: #EFF6FF;
+        --showcase-border: #BFDBFE;
+        --showcase-text: #1E40AF;
+
+        --ocr-highlight-bg: #EFF6FF;
+        --ocr-highlight-text: #0F2744;
+        --ocr-highlight-border: #93C5FD;
+        --ocr-highlight-accent: #1D4ED8;
+        """
+
+    # Apply symmetric native-widget overrides so toggling Light <-> Dark works cleanly
+    # regardless of whether the browser/OS started in Streamlit's [theme.light] or [theme.dark].
+    widget_theme_overrides = """
+    header[data-testid="stHeader"] {
+        background-color: var(--bg-base) !important;
+        color: var(--text-primary) !important;
+    }
+    .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+    .stApp p, .stApp label, .stApp li,
+    section[data-testid="stSidebar"] h1,
+    section[data-testid="stSidebar"] h2,
+    section[data-testid="stSidebar"] h3,
+    section[data-testid="stSidebar"] h4,
+    section[data-testid="stSidebar"] p,
+    section[data-testid="stSidebar"] label,
+    section[data-testid="stSidebar"] span {
+        color: var(--text-primary);
+    }
+    [data-testid="stCaptionContainer"] p,
+    section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p {
+        color: var(--text-muted) !important;
+    }
+    .stApp code {
+        background-color: var(--code-bg) !important;
+        color: var(--code-text) !important;
+    }
+    div[data-testid="stTextInput"] div[data-baseweb="input"],
+    div[data-testid="stTextInput"] div[data-baseweb="input"] > div,
+    div[data-testid="stTextInput"] div[data-baseweb="base-input"],
+    div[data-testid="stTextInputRootElement"] {
+        background-color: var(--surface-card) !important;
+        border-color: var(--border-strong) !important;
+    }
+    div[data-testid="stTextInput"] input {
+        background-color: var(--surface-card) !important;
+        color: var(--text-primary) !important;
+        -webkit-text-fill-color: var(--text-primary) !important;
+        caret-color: var(--text-primary) !important;
+    }
+    [data-testid="stSelectbox"] [role="group"],
+    [data-testid="stSelectbox"] [role="group"] > div,
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"],
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="group"] > div,
+    [data-testid="stSelectbox"] [data-baseweb="select"],
+    [data-testid="stSelectbox"] [data-baseweb="select"] div,
+    div[data-baseweb="popover"] > div,
+    ul[data-baseweb="menu"],
+    [role="listbox"] {
+        background-color: var(--surface-card) !important;
+        color: var(--text-primary) !important;
+        border-color: var(--border-strong) !important;
+    }
+    [data-testid="stSelectbox"] input[role="combobox"],
+    section[data-testid="stSidebar"] [data-testid="stSelectbox"] input[role="combobox"],
+    [data-testid="stSelectbox"] [data-baseweb="select"] input,
+    [data-testid="stSelectbox"] [data-baseweb="select"] span {
+        background-color: transparent !important;
+        color: var(--text-primary) !important;
+        -webkit-text-fill-color: var(--text-primary) !important;
+        caret-color: var(--text-primary) !important;
+    }
+    [data-testid="stSelectbox"] [role="group"] button,
+    [data-testid="stSelectbox"] [role="group"] svg,
+    [data-testid="stSelectbox"] [data-baseweb="select"] svg {
+        background-color: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: var(--text-secondary) !important;
+        fill: var(--text-secondary) !important;
+    }
+    ul[data-baseweb="menu"] li,
+    [role="listbox"] [role="option"] {
+        color: var(--text-primary) !important;
+    }
+    ul[data-baseweb="menu"] li:hover,
+    [role="listbox"] [role="option"]:hover,
+    [role="listbox"] [role="option"][data-focused="true"] {
+        background-color: var(--surface-subtle) !important;
+    }
+    div[data-testid="stSegmentedControl"] button,
+    div[data-testid="stPills"] button,
+    div[data-testid="stButtonGroup"] button {
+        background-color: var(--surface-card) !important;
+        color: var(--text-secondary) !important;
+        border: 1px solid var(--border-strong) !important;
+    }
+    div[data-testid="stSegmentedControl"] button:hover,
+    div[data-testid="stPills"] button:hover,
+    div[data-testid="stButtonGroup"] button:hover {
+        background-color: var(--surface-subtle) !important;
+        color: var(--accent-blue) !important;
+        border-color: var(--accent-blue) !important;
+    }
+    div.stFormSubmitButton > button[kind="primary"] p,
+    div.stButton > button[kind="primary"] p {
+        color: #FFFFFF !important;
+    }
+    div.stButton > button p,
+    div[data-testid="stDownloadButton"] > button p {
+        color: inherit !important;
+    }
+    div[data-testid="stSegmentedControl"] button p,
+    div[data-testid="stPills"] button p,
+    div[data-testid="stButtonGroup"] button p {
+        color: inherit !important;
+    }
+    [role="radiogroup"] [role="radio"][aria-checked="true"],
+    div[data-testid="stButtonGroup"] [aria-checked="true"],
+    button[data-testid="stBaseButton-segmented_controlActive"],
+    button[data-testid="stBaseButton-pillsActive"],
+    div[data-testid="stSegmentedControl"] button[aria-pressed="true"],
+    div[data-testid="stSegmentedControl"] button[aria-checked="true"],
+    div[data-testid="stSegmentedControl"] button[kind*="Active"],
+    div[data-testid="stPills"] button[aria-pressed="true"],
+    div[data-testid="stPills"] button[kind*="Active"],
+    div[data-testid="stButtonGroup"] button[aria-pressed="true"],
+    div[data-testid="stButtonGroup"] button[kind*="Active"] {
+        background-color: var(--seg-active-bg) !important;
+        color: var(--seg-active-text) !important;
+        border-color: var(--seg-active-border) !important;
+        font-weight: 600 !important;
+    }
+    [role="radiogroup"] [role="radio"][aria-checked="true"] *,
+    div[data-testid="stButtonGroup"] [aria-checked="true"] *,
+    button[data-testid="stBaseButton-segmented_controlActive"] p,
+    button[data-testid="stBaseButton-pillsActive"] p,
+    div[data-testid="stSegmentedControl"] button[kind*="Active"] p,
+    div[data-testid="stSegmentedControl"] button[aria-pressed="true"] p,
+    div[data-testid="stButtonGroup"] button[kind*="Active"] p,
+    div[data-testid="stButtonGroup"] button[aria-pressed="true"] p {
+        color: var(--seg-active-text) !important;
+    }
+    div[data-testid="stExpander"] details,
+    div[data-testid="stExpander"] summary,
+    div[data-testid="stExpanderDetails"] {
+        background-color: var(--surface-card) !important;
+        color: var(--text-primary) !important;
+    }
+    div[data-testid="stExpander"] summary:hover {
+        background-color: var(--surface-subtle) !important;
+    }
+    div[data-testid="stExpander"] summary,
+    div[data-testid="stExpander"] summary span,
+    div[data-testid="stExpander"] summary p,
+    div[data-testid="stExpander"] summary svg {
+        color: var(--text-primary) !important;
+        fill: var(--text-primary) !important;
+    }
+    div[data-testid="stDownloadButton"] > button {
+        background-color: var(--btn-bg) !important;
+        color: var(--btn-text) !important;
+        border: 1px solid var(--border-strong) !important;
+    }
+    div[data-testid="stDownloadButton"] > button:hover {
+        background-color: var(--btn-hover-bg) !important;
+        color: var(--accent-blue) !important;
+        border-color: var(--accent-blue) !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        border-color: var(--border-subtle) !important;
+        background-color: var(--surface-card) !important;
+    }
+    div[data-testid="stAlert"] {
+        background-color: var(--surface-card) !important;
+        border-color: var(--border-strong) !important;
+    }
+    """
+    if dark_mode != native_dark:
+        widget_theme_overrides += """
+        div[data-testid="stDataFrame"],
+        div[data-testid="stJson"] {
+            filter: invert(0.91) hue-rotate(180deg);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        """
+    else:
+        widget_theme_overrides += """
+        div[data-testid="stJson"] {
+            border-radius: 6px;
+            padding: 0.35rem;
+        }
+        """
+    dark_overrides = widget_theme_overrides
+
+    return _clean_html(f"""
+    <style>
+    :root {{
+        {theme_tokens}
         --font-mono: 'SF Mono', 'Segoe UI Mono', 'Roboto Mono', 'Cascadia Code', Menlo, Consolas, monospace;
         --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-    }
+    }}
 
-    /* Base Layout */
-    .stApp {
+    .stApp {{
         background-color: var(--bg-base) !important;
         font-family: var(--font-sans) !important;
         color: var(--text-primary) !important;
-    }
+    }}
 
-    /* Fix header overlapping with Streamlit fixed top navbar */
-    .block-container {
-        max-width: 980px !important;
-        padding-top: 3.5rem !important;
-        padding-bottom: 5rem !important;
-    }
+    .block-container {{
+        max-width: 1260px !important;
+        padding-top: 2.15rem !important;
+        padding-bottom: 3.5rem !important;
+        padding-left: 2rem !important;
+        padding-right: 2rem !important;
+    }}
 
-    /* =====================================================================
-       STREAMLIT NATIVE WIDGET OVERRIDES (Enforce Impeccable Institutional)
-       ===================================================================== */
-    /* Secondary Action & Preset Buttons */
+    /* Sidebar polish */
+    section[data-testid="stSidebar"] {{
+        background-color: var(--surface-sidebar) !important;
+        border-right: 1px solid var(--border-subtle) !important;
+    }}
+    section[data-testid="stSidebar"] .block-container {{
+        padding-top: 1.5rem !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+    }}
+
+    /* Buttons */
     div.stButton > button,
     div.stButton > button:focus,
-    div.stButton > button:active {
-        background-color: #FFFFFF !important;
-        color: #1E293B !important;
-        border: 1px solid #CBD5E1 !important;
+    div.stButton > button:active {{
+        background-color: var(--btn-bg) !important;
+        color: var(--btn-text) !important;
+        border: 1px solid var(--border-strong) !important;
         border-radius: 6px !important;
-        padding: 0.45rem 0.75rem !important;
+        padding: 0.42rem 0.72rem !important;
         font-size: 0.8125rem !important;
         font-weight: 500 !important;
         text-align: left !important;
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
-        transition: all 0.15s ease-in-out !important;
         line-height: 1.3 !important;
-    }
-
-    div.stButton > button:hover {
-        background-color: #F8FAFC !important;
-        color: #1D4ED8 !important;
-        border-color: #93C5FD !important;
-        box-shadow: 0 2px 4px rgba(29, 78, 216, 0.08) !important;
-    }
-
-    /* Primary Submit Button */
+    }}
+    div.stButton > button:hover {{
+        background-color: var(--btn-hover-bg) !important;
+        color: var(--accent-blue) !important;
+        border-color: var(--accent-blue) !important;
+    }}
     div.stFormSubmitButton > button[kind="primary"],
-    div.stButton > button[kind="primary"] {
-        background-color: #0F2744 !important;
+    div.stButton > button[kind="primary"] {{
+        background-color: var(--btn-primary-bg) !important;
         color: #FFFFFF !important;
-        border: 1px solid #0F2744 !important;
-        font-size: 0.9375rem !important;
+        border: 1px solid var(--btn-primary-bg) !important;
+        font-size: 0.875rem !important;
         font-weight: 600 !important;
-        letter-spacing: 0.02em !important;
-        padding: 0.65rem 1.25rem !important;
+        letter-spacing: 0.01em !important;
+        padding: 0.56rem 1rem !important;
         border-radius: 6px !important;
-        box-shadow: 0 1px 3px rgba(15, 39, 68, 0.2) !important;
-        transition: all 0.15s ease-in-out !important;
-    }
+        text-align: center !important;
+    }}
+    div.stFormSubmitButton > button[kind="primary"]:hover,
+    div.stButton > button[kind="primary"]:hover {{
+        background-color: var(--btn-primary-hover) !important;
+        border-color: var(--btn-primary-hover) !important;
+        color: #FFFFFF !important;
+    }}
 
-    div.stFormSubmitButton > button[kind="primary"]:hover {
-        background-color: #1D4ED8 !important;
-        border-color: #1D4ED8 !important;
-        box-shadow: 0 4px 6px -1px rgba(29, 78, 216, 0.25) !important;
-    }
-
-    /* Text Input */
+    /* Text input */
     div[data-baseweb="input"],
     div[data-baseweb="input"] > div,
-    div[data-baseweb="base-input"] {
-        background-color: #FFFFFF !important;
-        border: 1px solid #CBD5E1 !important;
+    div[data-baseweb="base-input"] {{
+        background-color: var(--surface-card) !important;
+        border: 1px solid var(--border-strong) !important;
         border-radius: 6px !important;
-    }
-
-    div[data-baseweb="input"] input {
-        background-color: #FFFFFF !important;
-        color: #0F172A !important;
+    }}
+    div[data-baseweb="input"] input {{
+        background-color: var(--surface-card) !important;
+        color: var(--text-primary) !important;
         font-size: 0.9375rem !important;
-        padding: 0.65rem 0.85rem !important;
-    }
+        padding: 0.56rem 0.85rem !important;
+    }}
+    div[data-baseweb="input"] input::placeholder {{
+        color: var(--text-muted) !important;
+    }}
+    div[data-baseweb="input"]:focus-within {{
+        border-color: var(--accent-blue) !important;
+        box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2) !important;
+    }}
 
-    div[data-baseweb="input"] input::placeholder {
-        color: #94A3B8 !important;
-    }
-
-    div[data-baseweb="input"]:focus-within {
-        border-color: #1D4ED8 !important;
-        box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15) !important;
-    }
+    /* Tabs */
+    button[data-baseweb="tab"] {{
+        font-size: 0.875rem !important;
+        font-weight: 600 !important;
+        color: var(--text-secondary) !important;
+        padding: 0.55rem 0.95rem !important;
+    }}
+    button[data-baseweb="tab"][aria-selected="true"] {{
+        color: var(--accent-blue) !important;
+    }}
 
     /* Expanders */
-    div[data-testid="stExpander"] {
-        background-color: #FFFFFF !important;
+    div[data-testid="stExpander"] {{
+        background-color: var(--surface-card) !important;
         border: 1px solid var(--border-subtle) !important;
         border-radius: 6px !important;
         box-shadow: none !important;
-        margin-top: 0.5rem !important;
-    }
+        margin-top: 0.4rem !important;
+    }}
 
-    /* =====================================================================
-       HEADER COMPONENT
-       ===================================================================== */
-    .finrag-header {
+    /* HEADER */
+    .finrag-header {{
         border-bottom: 1px solid var(--border-subtle);
-        padding-bottom: 1.25rem;
-        margin-bottom: 1.5rem;
-    }
-    .finrag-header-top {
+        padding-bottom: 0.85rem;
+        margin-bottom: 1rem;
+    }}
+    .finrag-header-top {{
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.75rem;
-    }
-    .finrag-header-title {
-        font-size: 1.625rem;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+    }}
+    .finrag-header-title {{
+        font-size: 1.5rem;
         font-weight: 700;
         letter-spacing: -0.03em;
         color: var(--text-primary);
         display: flex;
         align-items: center;
-        gap: 0.6rem;
-    }
-    .finrag-header-badge {
+        gap: 0.55rem;
+    }}
+    .finrag-header-badge {{
         font-size: 0.75rem;
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        padding: 0.2rem 0.55rem;
+        padding: 0.18rem 0.5rem;
         background-color: var(--accent-navy);
         color: #FFFFFF;
         border-radius: 4px;
-    }
-    .finrag-header-pill {
+    }}
+    .finrag-header-pills {{
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }}
+    .finrag-header-pill {{
         font-family: var(--font-mono);
         font-size: 0.75rem;
         font-weight: 500;
-        padding: 0.25rem 0.65rem;
-        background: #FFFFFF;
+        padding: 0.2rem 0.55rem;
+        background: var(--surface-card);
         color: var(--text-secondary);
         border: 1px solid var(--border-strong);
         border-radius: 4px;
-    }
-    .finrag-header-subtitle {
-        font-size: 0.875rem;
+    }}
+    .finrag-header-pill.accent {{
+        background: var(--accent-blue-subtle);
+        color: var(--accent-blue);
+        border-color: var(--accent-blue-border);
+    }}
+    .finrag-header-subtitle {{
+        font-size: 0.84rem;
         color: var(--text-secondary);
-        margin-top: 0.35rem;
-        line-height: 1.5;
-    }
+        margin-top: 0.3rem;
+        line-height: 1.45;
+    }}
 
-    /* =====================================================================
-       5-TIER ARCHITECTURE SPECIFIC HEADERS & CONTAINERS
-       ===================================================================== */
-    .finrag-tier-header {
+    /* TIER HEADERS */
+    .finrag-tier-header {{
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin: 2rem 0 0.75rem 0;
-        padding-bottom: 0.4rem;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin: 0.9rem 0 0.55rem 0;
+        padding-bottom: 0.35rem;
         border-bottom: 1px solid var(--border-subtle);
-    }
-    .finrag-tier-title-wrap {
+    }}
+    .finrag-tier-title-wrap {{
         display: flex;
         align-items: center;
-        gap: 0.5rem;
-    }
-    .finrag-tier-num {
+        gap: 0.45rem;
+    }}
+    .finrag-tier-num {{
         font-family: var(--font-mono);
         font-size: 0.75rem;
         font-weight: 700;
         color: var(--accent-blue);
         background: var(--accent-blue-subtle);
-        border: 1px solid #BFDBFE;
-        padding: 0.15rem 0.45rem;
+        border: 1px solid var(--accent-blue-border);
+        padding: 0.12rem 0.42rem;
         border-radius: 4px;
-    }
-    .finrag-tier-title {
-        font-size: 0.875rem;
+    }}
+    .finrag-tier-title {{
+        font-size: 0.8125rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.04em;
         color: var(--text-primary);
-    }
-    .finrag-tier-meta {
+    }}
+    .finrag-tier-meta {{
         font-size: 0.75rem;
         font-family: var(--font-mono);
         color: var(--text-muted);
-    }
+    }}
 
-    /* TẦNG 1: Resolution Card */
-    .finrag-tier1-card {
+    /* TẦNG 1: Compact Resolution Strip */
+    .finrag-tier1-card {{
         background: var(--surface-card);
         border: 1px solid var(--border-subtle);
         border-left: 4px solid var(--accent-blue);
         border-radius: 6px;
-        padding: 1rem 1.25rem;
-        margin-bottom: 1rem;
-    }
-    .finrag-res-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-        gap: 0.75rem;
+        padding: 0.75rem 1rem;
         margin-bottom: 0.75rem;
-    }
-    .finrag-res-item {
+    }}
+    .finrag-res-grid {{
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 0.6rem;
+    }}
+    .finrag-res-item {{
         background: var(--surface-subtle);
         border: 1px solid var(--border-subtle);
         border-radius: 4px;
-        padding: 0.45rem 0.65rem;
-    }
-    .finrag-res-item-label {
-        font-size: 0.6875rem;
+        padding: 0.4rem 0.65rem;
+    }}
+    .finrag-res-item-label {{
+        font-size: 0.75rem;
         font-weight: 600;
         text-transform: uppercase;
+        letter-spacing: 0.03em;
         color: var(--text-muted);
-        margin-bottom: 0.15rem;
-    }
-    .finrag-res-item-value {
-        font-size: 0.8125rem;
+        margin-bottom: 0.1rem;
+    }}
+    .finrag-res-item-value {{
+        font-size: 0.84rem;
         font-weight: 700;
         color: var(--text-primary);
-    }
-    .finrag-assumption-callout {
-        background: #F8FAFC;
+    }}
+    .finrag-assumption-callout {{
+        background: var(--bg-base);
         border: 1px dashed var(--border-strong);
         border-radius: 4px;
-        padding: 0.5rem 0.75rem;
+        padding: 0.45rem 0.7rem;
+        margin-top: 0.6rem;
         font-size: 0.8125rem;
         color: var(--text-secondary);
         display: flex;
         align-items: flex-start;
-        gap: 0.4rem;
+        gap: 0.45rem;
         line-height: 1.45;
-    }
+    }}
 
     /* TẦNG 2: Calculation Hero */
-    .finrag-tier2-card {
+    .finrag-tier2-card {{
         background: var(--surface-card);
         border: 1px solid var(--border-subtle);
         border-radius: 6px;
-        padding: 1.5rem 1.75rem;
-        margin-bottom: 1rem;
-    }
-    .finrag-metric-top-bar {
+        padding: 1.25rem 1.4rem;
+        margin-bottom: 0.75rem;
+    }}
+    .finrag-metric-top-bar {{
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 0.5rem;
-    }
-    .finrag-metric-badge-title {
-        font-size: 0.875rem;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-bottom: 0.4rem;
+    }}
+    .finrag-metric-badge-title {{
+        font-size: 0.84rem;
         font-weight: 700;
         color: var(--text-secondary);
         text-transform: uppercase;
-        letter-spacing: 0.05em;
-    }
-    .finrag-primary-figure {
+        letter-spacing: 0.04em;
+    }}
+    .finrag-selection-pill {{
+        display: inline-block;
+        background: var(--accent-blue-subtle);
+        color: var(--accent-blue);
+        border: 1px solid var(--accent-blue-border);
+        border-radius: 4px;
+        padding: 0.2rem 0.55rem;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        margin: 0.15rem 0 0.35rem 0;
+    }}
+    .finrag-primary-figure {{
         font-family: var(--font-mono);
-        font-size: 3rem;
+        font-size: 2.85rem;
         font-weight: 700;
         color: var(--text-primary);
         letter-spacing: -0.035em;
         font-variant-numeric: tabular-nums;
         line-height: 1.1;
-        margin: 0.25rem 0;
-    }
-    .finrag-raw-value {
+        margin: 0.2rem 0;
+    }}
+    .finrag-raw-value {{
         font-family: var(--font-mono);
-        font-size: 0.875rem;
+        font-size: 0.84rem;
         color: var(--text-muted);
         font-variant-numeric: tabular-nums;
-        margin-bottom: 1rem;
-    }
-    .finrag-trace-box {
+        margin-bottom: 0.9rem;
+        user-select: all;
+    }}
+    .finrag-trace-box {{
         background: var(--surface-subtle);
         border: 1px solid var(--border-subtle);
         border-radius: 6px;
-        padding: 0.85rem 1rem;
-    }
-    .finrag-trace-heading {
+        padding: 0.75rem 0.95rem;
+    }}
+    .finrag-trace-heading {{
         font-size: 0.75rem;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.04em;
         color: var(--text-muted);
-        margin-bottom: 0.4rem;
-    }
-    .finrag-trace-formula {
+        margin-bottom: 0.35rem;
+    }}
+    .finrag-trace-formula {{
         font-family: var(--font-mono);
-        font-size: 0.875rem;
+        font-size: 0.84rem;
         font-weight: 600;
         color: var(--text-primary);
-        line-height: 1.5;
+        line-height: 1.55;
         font-variant-numeric: tabular-nums;
-    }
+        word-break: break-word;
+    }}
+    .finrag-trace-dsl {{
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        margin-top: 0.35rem;
+        word-break: break-word;
+    }}
+    .finrag-methodology-note {{
+        font-size: 0.78rem;
+        color: var(--text-secondary);
+        margin-top: 0.4rem;
+        line-height: 1.4;
+    }}
 
     /* TẦNG 3: Verification Audit */
-    .finrag-tier3-banner {
+    .finrag-tier3-banner {{
         border-radius: 6px;
-        padding: 1.25rem 1.5rem;
-        margin-bottom: 1rem;
+        padding: 1.1rem 1.25rem;
+        margin-bottom: 0.75rem;
         border: 1px solid;
-    }
-    .finrag-tier3-banner.verified {
+    }}
+    .finrag-tier3-banner.verified {{
         background-color: var(--verified-bg);
         border-color: var(--verified-border);
         color: var(--verified-text);
-    }
-    .finrag-tier3-banner.warning {
+    }}
+    .finrag-tier3-banner.warning {{
         background-color: var(--warning-bg);
         border-color: var(--warning-border);
         color: var(--warning-text);
-    }
-    .finrag-tier3-banner.rejected {
+    }}
+    .finrag-tier3-banner.rejected {{
         background-color: var(--rejected-bg);
         border-color: var(--rejected-border);
         color: var(--rejected-text);
-    }
-    .finrag-tier3-title {
-        font-size: 1rem;
+    }}
+    .finrag-tier3-title {{
+        font-size: 0.9375rem;
         font-weight: 700;
         display: flex;
         align-items: center;
-        gap: 0.5rem;
-        margin-bottom: 0.35rem;
-    }
-    .finrag-tier3-desc {
-        font-size: 0.875rem;
+        gap: 0.45rem;
+        margin-bottom: 0.3rem;
+        line-height: 1.35;
+    }}
+    .finrag-tier3-desc {{
+        font-size: 0.84rem;
         line-height: 1.45;
-    }
-    .finrag-check-grid-5 {
+    }}
+    .finrag-warning-list {{
+        margin: 0.55rem 0 0 0;
+        padding-left: 1.15rem;
+        font-size: 0.8rem;
+        line-height: 1.45;
+    }}
+    .finrag-warning-list li {{
+        margin-bottom: 0.25rem;
+    }}
+    .finrag-check-grid-5 {{
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
         gap: 0.5rem;
-        margin-top: 1rem;
-    }
-    .finrag-group-card {
-        background: rgba(255, 255, 255, 0.85);
-        border: 1px solid rgba(0, 0, 0, 0.08);
+        margin-top: 0.85rem;
+    }}
+    .finrag-check-grid-5 .finrag-group-card:last-child:nth-child(odd) {{
+        grid-column: 1 / -1;
+    }}
+    .finrag-group-card {{
+        background: var(--group-card-bg);
+        border: 1px solid var(--group-card-border);
         border-radius: 4px;
-        padding: 0.55rem 0.65rem;
-    }
-    .finrag-group-head {
+        padding: 0.5rem 0.65rem;
+    }}
+    .finrag-group-head {{
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 0.35rem;
         font-size: 0.75rem;
         font-weight: 700;
         color: var(--text-primary);
         margin-bottom: 0.2rem;
-    }
-    .finrag-status-chip {
+    }}
+    .finrag-group-sub {{
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        line-height: 1.35;
+    }}
+    .finrag-status-chip {{
         font-family: var(--font-mono);
-        font-size: 0.6875rem;
+        font-size: 0.75rem;
         font-weight: 700;
-        padding: 0.1rem 0.35rem;
+        padding: 0.1rem 0.38rem;
         border-radius: 3px;
-    }
-    .finrag-status-chip.pass { background: #DCFCE7; color: #15803D; }
-    .finrag-status-chip.warning { background: #FEF3C7; color: #92400E; }
-    .finrag-status-chip.fail { background: #FEE2E2; color: #B91C1C; }
-    .finrag-status-chip.not_run { background: #F1F5F9; color: #64748B; }
+        white-space: nowrap;
+    }}
+    .finrag-status-chip.pass {{ background: var(--chip-pass-bg); color: var(--chip-pass-text); }}
+    .finrag-status-chip.warning {{ background: var(--chip-warn-bg); color: var(--chip-warn-text); }}
+    .finrag-status-chip.fail {{ background: var(--chip-fail-bg); color: var(--chip-fail-text); }}
+    .finrag-status-chip.not_run {{ background: var(--chip-notrun-bg); color: var(--chip-notrun-text); }}
 
     /* TẦNG 4: Evidence Provenance */
-    .finrag-tier4-card {
+    .finrag-tier4-card {{
         background: var(--surface-card);
         border: 1px solid var(--border-subtle);
         border-radius: 6px;
-        padding: 1.15rem 1.25rem;
-        margin-bottom: 0.85rem;
-    }
-    .finrag-ev-top {
+        padding: 1rem 1.2rem;
+        margin-bottom: 0.5rem;
+    }}
+    .finrag-ev-top {{
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        margin-bottom: 0.5rem;
-    }
-    .finrag-ev-label {
+        gap: 1rem;
+        margin-bottom: 0.55rem;
+    }}
+    .finrag-ev-label {{
         font-size: 0.9375rem;
         font-weight: 700;
         color: var(--text-primary);
-    }
-    .finrag-ev-val-block {
+        line-height: 1.4;
+    }}
+    .finrag-ev-val-block {{
         text-align: right;
-    }
-    .finrag-ev-value {
+        flex-shrink: 0;
+    }}
+    .finrag-ev-value {{
         font-family: var(--font-mono);
-        font-size: 1.125rem;
+        font-size: 1.08rem;
         font-weight: 700;
         color: var(--text-primary);
         font-variant-numeric: tabular-nums;
-    }
-    .finrag-ev-exact {
+        white-space: nowrap;
+    }}
+    .finrag-ev-exact {{
         font-family: var(--font-mono);
-        font-size: 0.75rem;
+        font-size: 0.78rem;
         color: var(--text-muted);
         font-variant-numeric: tabular-nums;
-    }
-    .finrag-ev-coords-grid {
+        white-space: nowrap;
+    }}
+    .finrag-ev-coords-grid {{
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-        gap: 0.5rem;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 0.45rem 0.75rem;
         background: var(--surface-subtle);
         border: 1px solid var(--border-subtle);
         border-radius: 4px;
-        padding: 0.55rem 0.75rem;
-        margin: 0.5rem 0;
-        font-size: 0.75rem;
+        padding: 0.5rem 0.75rem;
+        margin: 0.45rem 0;
+        font-size: 0.78rem;
         color: var(--text-secondary);
-    }
-    .finrag-ev-cite-bar {
+    }}
+    .finrag-ev-table-bar {{
+        font-family: var(--font-mono);
+        font-size: 0.76rem;
+        color: var(--text-secondary);
+        background: var(--bg-base);
+        border: 1px solid var(--border-subtle);
+        border-radius: 4px;
+        padding: 0.35rem 0.65rem;
+        margin-top: 0.35rem;
+        word-break: break-word;
+    }}
+    .finrag-ev-cite-bar {{
         font-family: var(--font-mono);
         font-size: 0.75rem;
         color: var(--text-muted);
-        margin-top: 0.45rem;
+        margin-top: 0.4rem;
         word-break: break-all;
-    }
-    .finrag-tag-comp {
+    }}
+    .finrag-tag-comp {{
         display: inline-block;
-        font-size: 0.6875rem;
+        font-size: 0.75rem;
         font-weight: 600;
         background: var(--accent-blue-subtle);
         color: var(--accent-blue);
-        border: 1px solid #BFDBFE;
+        border: 1px solid var(--accent-blue-border);
         border-radius: 3px;
-        padding: 0.12rem 0.4rem;
-        margin-left: 0.4rem;
-    }
-    .finrag-tag-official {
+        padding: 0.08rem 0.42rem;
+        margin-left: 0.35rem;
+        vertical-align: middle;
+    }}
+    .finrag-tag-official {{
         display: inline-block;
-        font-size: 0.6875rem;
+        font-size: 0.75rem;
         font-weight: 600;
-        background: #F1F5F9;
-        color: #475569;
-        border: 1px solid #CBD5E1;
+        background: var(--surface-subtle);
+        color: var(--text-secondary);
+        border: 1px solid var(--border-strong);
         border-radius: 3px;
-        padding: 0.12rem 0.4rem;
-        margin-left: 0.4rem;
-    }
+        padding: 0.08rem 0.42rem;
+        margin-left: 0.35rem;
+        vertical-align: middle;
+    }}
+
+    /* OCR Source Table Preview */
+    .finrag-ocr-table-wrap {{
+        max-height: 360px;
+        overflow: auto;
+        border: 1px solid var(--border-subtle);
+        border-radius: 6px;
+        background: var(--surface-card);
+    }}
+    .finrag-ocr-table {{
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.78rem;
+        font-variant-numeric: tabular-nums;
+    }}
+    .finrag-ocr-table th,
+    .finrag-ocr-table td {{
+        padding: 0.38rem 0.55rem;
+        border-bottom: 1px solid var(--border-subtle);
+        border-right: 1px solid var(--surface-subtle);
+        text-align: left;
+        vertical-align: top;
+        color: var(--text-primary);
+    }}
+    .finrag-ocr-table th {{
+        background: var(--surface-subtle);
+        font-weight: 700;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }}
+    .finrag-ocr-table tr.finrag-ocr-highlight td {{
+        background: var(--ocr-highlight-bg);
+        font-weight: 700;
+        color: var(--ocr-highlight-text);
+        border-top: 1px solid var(--ocr-highlight-border);
+        border-bottom: 1px solid var(--ocr-highlight-border);
+    }}
+    .finrag-ocr-table tr.finrag-ocr-highlight td:first-child {{
+        border-left: 4px solid var(--ocr-highlight-accent);
+    }}
+    .finrag-ocr-row-idx {{
+        font-family: var(--font-mono);
+        color: var(--text-muted);
+        white-space: nowrap;
+        width: 2.5rem;
+    }}
 
     /* Refusal / Diagnostic Banner */
-    .finrag-refusal-card {
+    .finrag-refusal-card {{
         background-color: var(--surface-card);
-        border-left: 4px solid var(--accent-navy);
+        border-left: 4px solid var(--accent-blue);
         border-top: 1px solid var(--border-subtle);
         border-right: 1px solid var(--border-subtle);
         border-bottom: 1px solid var(--border-subtle);
         border-radius: 6px;
-        padding: 1.25rem 1.5rem;
-        margin-top: 1rem;
-    }
-    .finrag-refusal-card.amber { border-left-color: var(--warning-text); }
-    .finrag-refusal-card.red { border-left-color: var(--rejected-text); }
-    .finrag-refusal-title {
+        padding: 1.15rem 1.35rem;
+        margin-top: 0.75rem;
+        margin-bottom: 0.75rem;
+    }}
+    .finrag-refusal-card.amber {{ border-left-color: var(--warning-text); }}
+    .finrag-refusal-card.red {{ border-left-color: var(--rejected-text); }}
+    .finrag-refusal-title {{
         font-size: 0.9375rem;
         font-weight: 700;
         color: var(--text-primary);
@@ -534,72 +1016,118 @@ def get_finrag_css() -> str:
         display: flex;
         align-items: center;
         gap: 0.45rem;
-    }
-    .finrag-refusal-reason {
+    }}
+    .finrag-refusal-reason {{
         font-size: 0.875rem;
         color: var(--text-secondary);
-        line-height: 1.45;
+        line-height: 1.5;
         margin-bottom: 0.5rem;
-    }
-    .finrag-refusal-guidance {
+    }}
+    .finrag-refusal-guidance {{
         font-size: 0.8125rem;
-        color: var(--text-muted);
+        color: var(--text-secondary);
         background: var(--surface-subtle);
         border: 1px solid var(--border-subtle);
         border-radius: 4px;
         padding: 0.5rem 0.75rem;
         line-height: 1.45;
-    }
+    }}
 
     /* Showcase Banner */
-    .finrag-showcase-banner {
-        background: #EFF6FF;
-        border: 1px solid #BFDBFE;
+    .finrag-showcase-banner {{
+        background: var(--showcase-bg);
+        border: 1px solid var(--showcase-border);
         border-radius: 6px;
-        padding: 0.65rem 0.9rem;
-        margin-bottom: 1.25rem;
+        padding: 0.5rem 0.85rem;
+        margin-bottom: 0.65rem;
         font-size: 0.8125rem;
-        color: #1E40AF;
+        color: var(--showcase-text);
         display: flex;
         align-items: center;
         justify-content: space-between;
-    }
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }}
+
+    /* Sidebar status cards */
+    .finrag-sb-stat-grid {{
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.45rem;
+        margin-bottom: 0.65rem;
+    }}
+    .finrag-sb-stat {{
+        background: var(--surface-subtle);
+        border: 1px solid var(--border-subtle);
+        border-radius: 5px;
+        padding: 0.45rem 0.55rem;
+    }}
+    .finrag-sb-stat-num {{
+        font-family: var(--font-mono);
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        font-variant-numeric: tabular-nums;
+    }}
+    .finrag-sb-stat-lbl {{
+        font-size: 0.75rem;
+        color: var(--text-muted);
+    }}
+    {dark_overrides}
     </style>
-    """
+    """)
 
 
-def render_header():
-    """Render analytical financial application header."""
-    html_code = """
+def render_header(summary: Optional[CorpusSummaryDTO] = None):
+    """Render compact financial research terminal header with live system scope status."""
+    pills = ['<div class="finrag-header-pill">Deterministic Engine · 0 Token Arithmetic</div>']
+    if summary is not None and summary.total_ticker_count > 0:
+        year_span = (
+            f"{summary.year_min}–{summary.year_max}"
+            if summary.year_min and summary.year_max
+            else "N/A"
+        )
+        pills.append(
+            f'<div class="finrag-header-pill">'
+            f'{summary.corporate_ticker_count} DN + {summary.bank_ticker_count} NH · '
+            f'{format_vi_number(summary.total_fact_count, 0)} dữ kiện ({_esc(year_span)})'
+            f'</div>'
+        )
+        layer3_txt = (
+            f"Lớp 3 LLM: Thử nghiệm ({_esc(summary.layer3_model)})"
+            if summary.layer3_enabled and summary.layer3_model
+            else ("Lớp 3 LLM: Thử nghiệm" if summary.layer3_enabled else "Lớp 3 LLM: Tắt")
+        )
+        pill_cls = "finrag-header-pill accent" if summary.layer3_enabled else "finrag-header-pill"
+        pills.append(f'<div class="{pill_cls}">{layer3_txt}</div>')
+
+    pills_html = "".join(pills)
+    html_code = f"""
     <div class="finrag-header">
         <div class="finrag-header-top">
             <div class="finrag-header-title">
                 FinRAG
-                <span class="finrag-header-badge">Financial Intelligence</span>
+                <span class="finrag-header-badge">Financial Research</span>
             </div>
-            <div class="finrag-header-pill">
-                Deterministic Engine · 0 Token Arithmetic
-            </div>
+            <div class="finrag-header-pills">{pills_html}</div>
         </div>
         <div class="finrag-header-subtitle">
-            Hệ thống tra cứu & phân tích báo cáo tài chính doanh nghiệp Việt Nam theo kiến trúc 5 tầng: Phân giải ý định, Tính toán tất định, Kiểm định độc lập, Trích lục dẫn chứng và Đối soát kỹ thuật.
+            Trợ lý tra cứu &amp; kiểm định số liệu báo cáo tài chính doanh nghiệp Việt Nam — tính toán tất định, trích lục đến từng ô bảng nguồn OCR và kiểm tra nhất quán 5 lớp.
         </div>
     </div>
     """
-    st.markdown(html_code, unsafe_allow_html=True)
+    _render_html(html_code)
 
 
 def render_showcase_banner(query: str):
-    """Render a notification when showing default showcase analysis."""
+    """Render a compact notification when showing the default showcase analysis."""
     html_code = f"""
     <div class="finrag-showcase-banner">
-        <div>
-            <strong>⚡ Kết quả phân tích mẫu trực tiếp:</strong> &ldquo;{_esc(query)}&rdquo;
-        </div>
-        <span style="font-size: 0.75rem; color: #3B82F6;">Bạn có thể chọn mẫu truy vấn trên hoặc nhập câu hỏi mới</span>
+        <div><strong>Kết quả mẫu mặc định:</strong> &ldquo;{_esc(query)}&rdquo;</div>
+        <span>Chọn mẫu truy vấn khác hoặc nhập câu hỏi mới ở thanh trên</span>
     </div>
     """
-    st.markdown(html_code, unsafe_allow_html=True)
+    _render_html(html_code)
 
 
 # ==============================================================================
@@ -611,38 +1139,60 @@ def render_tier_1_resolution(
     fiscal_year: Optional[int] = None,
     years: Optional[List[int]] = None,
     statement_scope: Optional[str] = None,
+    *,
+    show_header: bool = True,
 ):
     """Render Tier 1: Intent resolution and applied assumptions."""
-    tk = _esc(ticker or (resolution.ticker if resolution else "N/A"))
+    raw_status = (resolution.status if resolution and resolution.status else "resolved").lower()
+    is_resolved = raw_status == "resolved"
+
+    tk_val = ticker or (resolution.ticker if resolution else None)
+    if not tk_val and resolution and resolution.entities:
+        tk_val = ", ".join(resolution.entities)
+    tk = _esc(tk_val) if tk_val else "—"
+
     if fiscal_year:
         period_str = f"Năm {fiscal_year}"
     elif years:
-        period_str = f"Giai đoạn {' - '.join(map(str, years))}"
+        period_str = f"Giai đoạn {' – '.join(map(str, years))}"
     else:
-        period_str = "Kỳ không xác định"
+        period_str = "—" if not is_resolved else "Kỳ không xác định"
 
-    scope_name = "Báo cáo Hợp nhất" if statement_scope == "consolidated" else "Báo cáo Riêng"
-    metric_str = _esc(resolution.metric if resolution and resolution.metric else "Chỉ tiêu chuẩn")
-    status_str = _esc(resolution.status.upper() if resolution and resolution.status else "RESOLVED")
+    effective_scope = statement_scope or (
+        resolution.statement_scope if resolution and is_resolved else None
+    )
+    if raw_status == "unsupported" or (not is_resolved and statement_scope is None):
+        scope_name = "—"
+    else:
+        scope_name = SCOPE_DISPLAY_VI.get(effective_scope or "", "—")
+
+    raw_metric = resolution.metric if resolution and resolution.metric else None
+    metric_str = _esc(_localize_metric_name(raw_metric)) if raw_metric else "—"
+    status_str = _esc(RESOLUTION_STATUS_VI.get(raw_status, raw_status.upper()))
 
     assumptions_html = ""
     if resolution and resolution.assumptions:
         notes = " · ".join(_esc(a) for a in resolution.assumptions)
-        assumptions_html = f"""
-        <div class="finrag-assumption-callout">
-            <span>💡</span>
-            <div><strong>Giả định hệ thống áp dụng:</strong> {notes}</div>
+        assumptions_html = (
+            '<div class="finrag-assumption-callout">'
+            f'<div><strong>Giả định áp dụng:</strong> {notes}</div>'
+            "</div>"
+        )
+
+    header_html = ""
+    if show_header:
+        header_html = f"""
+        <div class="finrag-tier-header">
+            <div class="finrag-tier-title-wrap">
+                <span class="finrag-tier-num">TẦNG 01</span>
+                <span class="finrag-tier-title">Phân giải ý định &amp; Giả định nghiệp vụ</span>
+            </div>
+            <div class="finrag-tier-meta">Trạng thái: <strong>{status_str}</strong></div>
         </div>
         """
 
     html_code = f"""
-    <div class="finrag-tier-header">
-        <div class="finrag-tier-title-wrap">
-            <span class="finrag-tier-num">TẦNG 01</span>
-            <span class="finrag-tier-title">Phân giải ý định & Giả định nghiệp vụ (Intent Resolution)</span>
-        </div>
-        <div class="finrag-tier-meta">Trạng thái: <strong>{status_str}</strong></div>
-    </div>
+    {header_html}
     <div class="finrag-tier1-card">
         <div class="finrag-res-grid">
             <div class="finrag-res-item">
@@ -665,11 +1215,11 @@ def render_tier_1_resolution(
         {assumptions_html}
     </div>
     """
-    st.markdown(html_code, unsafe_allow_html=True)
+    _render_html(html_code)
 
 
 def planner_label_html(resp: FinRAGResponse) -> str:
-    """HTML note that tells the user an LLM chose the program (layer 3), or tried to; "" otherwise."""
+    """HTML note that tells the user an LLM chose the program (layer 3), or tried to; '' otherwise."""
     planner = resp.planner
     if planner is None or planner.layer != "llm":
         return ""
@@ -694,18 +1244,18 @@ def planner_label_html(resp: FinRAGResponse) -> str:
         body = "Không có câu trả lời nào được tạo thay cho LLM."
     else:
         return ""
-    return f"""
+    return _clean_html(f"""
     <div class="finrag-assumption-callout">
         <div><strong>{title}</strong><br>{body}</div>
     </div>
-    """
+    """)
 
 
 def render_planner_label(resp: FinRAGResponse):
     """Label answers whose program an LLM chose (plan step P3.4)."""
     html_code = planner_label_html(resp)
     if html_code:
-        st.markdown(html_code, unsafe_allow_html=True)
+        _render_html(html_code)
 
 
 # ==============================================================================
@@ -718,48 +1268,73 @@ def render_tier_2_calculation(
     years: Optional[List[int]] = None,
     statement_scope: str = "consolidated",
     evidence: Optional[List[EvidenceDTO]] = None,
+    *,
+    show_header: bool = True,
 ):
     """Render Tier 2: Hero calculation result with substituted formula trace."""
-    period_str = f"Năm {fiscal_year}" if fiscal_year else f"Giai đoạn {' - '.join(map(str, years or []))}"
-    scope_str = "Hợp nhất" if statement_scope == "consolidated" else "Báo cáo riêng"
+    period_str = (
+        f"Năm {fiscal_year}"
+        if fiscal_year
+        else (f"Giai đoạn {' – '.join(map(str, years))}" if years else "Đa kỳ")
+    )
+    scope_str = SCOPE_DISPLAY_VI.get(statement_scope, "Hợp nhất")
 
     sub_formula_str = _build_substituted_formula(calc, evidence or [])
 
+    dsl_html = ""
+    if calc.operation == "program" and calc.formula:
+        dsl_html = f'<div class="finrag-trace-dsl">Chương trình thực thi: <code>{_esc(calc.formula)}</code></div>'
+
     methodology_html = ""
     if calc.methodology:
-        methodology_html = f'<div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem; font-style: italic;">Phương pháp luận: {_esc(calc.methodology)}</div>'
+        methodology_html = (
+            f'<div class="finrag-methodology-note">'
+            f'<em>Phương pháp luận:</em> {_esc(calc.methodology)}'
+            f"</div>"
+        )
+
+    header_html = ""
+    if show_header:
+        header_html = f"""
+        <div class="finrag-tier-header">
+            <div class="finrag-tier-title-wrap">
+                <span class="finrag-tier-num">TẦNG 02</span>
+                <span class="finrag-tier-title">Kết quả tính toán tất định &amp; Công thức thế số</span>
+            </div>
+            <div class="finrag-tier-meta">Phép toán: <code>{_esc(calc.operation)}</code></div>
+        </div>
+        """
 
     html_code = f"""
-    <div class="finrag-tier-header">
-        <div class="finrag-tier-title-wrap">
-            <span class="finrag-tier-num">TẦNG 02</span>
-            <span class="finrag-tier-title">Tính toán tiền tệ tất định & Diễn giải công thức (Calculation Hero)</span>
-        </div>
-        <div class="finrag-tier-meta">Phép toán: <code>{_esc(calc.operation)}</code></div>
-    </div>
+    {header_html}
     <div class="finrag-tier2-card">
         <div class="finrag-metric-top-bar">
             <span class="finrag-metric-badge-title">{_esc(calc.display_name)} · {_esc(ticker)} ({_esc(period_str)})</span>
-            <span class="finrag-status-chip pass" style="font-size: 0.75rem;">{_esc(scope_str)}</span>
+            <span class="finrag-status-chip pass">{_esc(scope_str)}</span>
         </div>
         {_selection_html(calc)}
         <div class="finrag-primary-figure">{_esc(calc.formatted_value)}</div>
         <div class="finrag-raw-value">Giá trị đầy đủ: {_esc(calc.raw_value_display)}</div>
         <div class="finrag-trace-box">
-            <div class="finrag-trace-heading">Diễn giải công thức & Số liệu thế tính toán</div>
+            <div class="finrag-trace-heading">Diễn giải công thức &amp; Số liệu thế tính toán</div>
             <div class="finrag-trace-formula">{sub_formula_str}</div>
+            {dsl_html}
             {methodology_html}
         </div>
     </div>
     """
-    st.markdown(html_code, unsafe_allow_html=True)
+    _render_html(html_code)
 
 
 def _selection_html(calc: CalculationDTO) -> str:
-    """The year or company a "which one" question picked; the figure below is its value."""
+    """The year or company a 'which one' question picked; the figure below is its value."""
     if not calc.answer_label:
         return ""
-    return f'<div class="finrag-raw-value">Kết quả lựa chọn: <strong>{_esc(calc.answer_label)}</strong></div>'
+    return (
+        f'<div class="finrag-selection-pill">'
+        f'Kết quả lựa chọn: <strong>{_esc(calc.answer_label)}</strong>'
+        f"</div>"
+    )
 
 
 def _build_substituted_formula(calc: CalculationDTO, evidence: List[EvidenceDTO]) -> str:
@@ -769,7 +1344,10 @@ def _build_substituted_formula(calc: CalculationDTO, evidence: List[EvidenceDTO]
         if evidence:
             ev = evidence[0]
             code = f" [Mã số {ev.line_code}]" if ev.line_code else ""
-            return f"{_esc(calc.display_name)} = {_esc(ev.original_label)}{_esc(code)} = <strong>{_esc(calc.formatted_value)}</strong>"
+            return (
+                f"{_esc(calc.display_name)} = {_esc(ev.original_label)}{_esc(code)} = "
+                f"<strong>{_esc(calc.formatted_value)}</strong>"
+            )
         return f"{_esc(calc.display_name)} = <strong>{_esc(calc.formatted_value)}</strong>"
 
     if op == "ratio" and len(evidence) >= 2:
@@ -794,45 +1372,83 @@ def _build_substituted_formula(calc: CalculationDTO, evidence: List[EvidenceDTO]
                 f"{divisor} = <strong>{_esc(calc.formatted_value)}</strong>"
             )
 
+    if op == "program" and evidence:
+        if len(evidence) == 1:
+            ev = evidence[0]
+            code = f" [Mã số {ev.line_code}]" if ev.line_code else ""
+            return (
+                f"Tra cứu trực tiếp: {_esc(ev.original_label)}{_esc(code)} "
+                f"({ev.ticker} · {ev.fiscal_year}) = <strong>{_esc(calc.formatted_value)}</strong>"
+            )
+        parts = [
+            f"{_esc(ev.ticker)} [{ev.fiscal_year}]: {_esc(ev.formatted_value)}"
+            for ev in evidence
+        ]
+        joined = " · ".join(parts)
+        return (
+            f"{_esc(calc.display_name)} từ {len(evidence)} dữ kiện ({joined}) "
+            f"&rarr; <strong>{_esc(calc.formatted_value)}</strong>"
+        )
+
     return f"{_esc(calc.formula)} = <strong>{_esc(calc.formatted_value)}</strong>"
 
 
 # ==============================================================================
-# TẦNG 03: KIỂM ĐỊNH TÍNH TOÀN VẸN 5 LỚP ĐỘC LẬP (LAYERED VERIFICATION AUDIT)
+# TẦNG 03: KIỂM ĐỊNH TÍNH TOÀN VẸN 5 LỚP (LAYERED VERIFICATION AUDIT)
 # ==============================================================================
-def render_tier_3_verification(verif: VerificationDTO):
-    """Render Tier 3: 5-category grouped independent verification audit."""
+def render_tier_3_verification(verif: VerificationDTO, *, show_header: bool = True):
+    """Render Tier 3: 5-category grouped verification audit."""
     status_lower = verif.status.lower()
 
     if verif.status == "VERIFIED":
         icon = "✓"
         title = "ĐÃ KIỂM ĐỊNH TÍNH TOÀN VẸN & NHẤT QUÁN (VERIFIED)"
-        desc = "Các kiểm tra đã chạy về tính toán số học độc lập, công thức kế toán, niên độ tài chính, phạm vi báo cáo và chuỗi xuất xứ đều đạt."
+        desc = (
+            "Các kiểm tra đã chạy về tính toán số học, công thức kế toán, niên độ tài chính, "
+            "phạm vi báo cáo và chuỗi xuất xứ đều đạt."
+        )
     elif verif.status == "WARNING":
         icon = "⚠"
         title = "ĐÃ KIỂM ĐỊNH CÓ LƯU Ý PHƯƠNG PHÁP LUẬN (WARNING)"
-        desc = "Không có kiểm tra quan trọng nào thất bại, nhưng có lưu ý về dữ liệu hoặc phương pháp luận kế toán (ví dụ: đơn vị được suy ra, hoặc dùng số dư cuối kỳ theo chuẩn MVP thay cho số dư bình quân)."
+        desc = (
+            "Không có kiểm tra quan trọng nào thất bại, nhưng có lưu ý về dữ liệu hoặc "
+            "phương pháp luận kế toán cần xem xét bên dưới."
+        )
     else:
         icon = "✕"
         title = "TỪ CHỐI KIỂM ĐỊNH (REJECTED)"
-        desc = f"Hệ thống phát hiện mâu thuẫn hoặc không thỏa mãn tính nhất quán: {'; '.join(_esc(e) for e in verif.errors)}"
+        desc = (
+            "Hệ thống phát hiện mâu thuẫn hoặc không thỏa mãn tính nhất quán: "
+            + "; ".join(_esc(e) for e in verif.errors)
+        )
 
     warnings_html = ""
     if verif.warnings:
-        warn_text = "; ".join(_esc(w) for w in verif.warnings)
-        warnings_html = f'<div style="margin-top: 0.5rem; font-size: 0.8125rem; font-style: italic;">Lưu ý: {warn_text}</div>'
+        items_html = "".join(
+            f"<li>{_format_warning_item_vi(w)}</li>" for w in verif.warnings
+        )
+        warnings_html = f'<ul class="finrag-warning-list">{items_html}</ul>'
 
     groups = _group_verification_checks(verif.checks)
     groups_html = _render_check_groups_html(groups)
 
-    html_code = f"""
-    <div class="finrag-tier-header">
-        <div class="finrag-tier-title-wrap">
-            <span class="finrag-tier-num">TẦNG 03</span>
-            <span class="finrag-tier-title">Kiểm định tính toàn vẹn 5 lớp độc lập (Verification Audit)</span>
+    pass_total = sum(1 for c in verif.checks if c.status == "PASS")
+    run_total = sum(1 for c in verif.checks if c.status != "NOT_RUN")
+
+    header_html = ""
+    if show_header:
+        header_html = f"""
+        <div class="finrag-tier-header">
+            <div class="finrag-tier-title-wrap">
+                <span class="finrag-tier-num">TẦNG 03</span>
+                <span class="finrag-tier-title">Kiểm định tính toàn vẹn 5 lớp</span>
+            </div>
+            <div class="finrag-tier-meta">Đạt: <strong>{pass_total}/{run_total} chạy</strong> (tổng {len(verif.checks)} checks)</div>
         </div>
-        <div class="finrag-tier-meta">Tổng kiểm tra: <strong>{len(verif.checks)} checks</strong></div>
-    </div>
+        """
+
+    html_code = f"""
+    {header_html}
     <div class="finrag-tier3-banner {status_lower}">
         <div class="finrag-tier3-title">{icon} {title}</div>
         <div class="finrag-tier3-desc">{desc}</div>
@@ -842,7 +1458,7 @@ def render_tier_3_verification(verif: VerificationDTO):
         </div>
     </div>
     """
-    st.markdown(html_code, unsafe_allow_html=True)
+    _render_html(html_code)
 
 
 def _group_verification_checks(checks: List[VerificationCheckDTO]) -> Dict[str, List[VerificationCheckDTO]]:
@@ -872,116 +1488,152 @@ def _group_verification_checks(checks: List[VerificationCheckDTO]) -> Dict[str, 
 
 
 def _render_check_groups_html(groups: Dict[str, List[VerificationCheckDTO]]) -> str:
-    """Render HTML for grouped verification categories."""
-    cards = []
+    """Render CommonMark-safe HTML for grouped verification categories."""
+    cards: List[str] = []
     for grp_name, chks in groups.items():
         if not chks:
             continue
-        has_fail = any(c.status == "FAIL" for c in chks)
-        has_warn = any(c.status == "WARNING" for c in chks)
-        has_not_run = any(c.status == "NOT_RUN" for c in chks)
+        fail_count = sum(1 for c in chks if c.status == "FAIL")
+        warn_count = sum(1 for c in chks if c.status == "WARNING")
+        pass_count = sum(1 for c in chks if c.status == "PASS")
+        not_run_count = sum(1 for c in chks if c.status == "NOT_RUN")
+        run_count = len(chks) - not_run_count
 
-        if has_fail:
+        if fail_count > 0:
             badge_cls = "fail"
             badge_txt = "✕ FAIL"
-        elif has_warn:
+            sub_txt = f"{pass_count}/{run_count} chạy đạt · {fail_count} lỗi"
+        elif warn_count > 0:
             badge_cls = "warning"
             badge_txt = "⚠ WARN"
-        elif has_not_run:
-            badge_cls = "not_run"
-            badge_txt = "– NOT RUN"
-        else:
+            sub_txt = f"{pass_count}/{run_count} chạy đạt · {warn_count} lưu ý"
+        elif pass_count > 0:
             badge_cls = "pass"
             badge_txt = "✓ PASS"
+            sub_txt = f"{pass_count}/{run_count} chạy đạt"
+            if not_run_count > 0:
+                sub_txt += f" · {not_run_count} không áp dụng"
+        else:
+            badge_cls = "not_run"
+            badge_txt = "– NOT RUN"
+            sub_txt = f"0/{len(chks)} đã chạy ({not_run_count} không áp dụng)"
 
-        pass_count = sum(1 for c in chks if c.status == "PASS")
-        total_count = len(chks)
-
-        cards.append(f"""
-        <div class="finrag-group-card">
-            <div class="finrag-group-head">
-                <span>{_esc(grp_name)}</span>
-                <span class="finrag-status-chip {badge_cls}">{badge_txt}</span>
-            </div>
-            <div style="font-size: 0.75rem; color: var(--text-muted);">{pass_count}/{total_count} kiểm tra đạt</div>
-        </div>
-        """)
-    return "".join(cards)
+        cards.append(
+            f'<div class="finrag-group-card">'
+            f'<div class="finrag-group-head">'
+            f'<span>{_esc(grp_name)}</span>'
+            f'<span class="finrag-status-chip {badge_cls}">{badge_txt}</span>'
+            f"</div>"
+            f'<div class="finrag-group-sub">{sub_txt}</div>'
+            f"</div>"
+        )
+    return "\n".join(cards)
 
 
 # ==============================================================================
 # TẦNG 04: DẪN CHỨNG & CHUỖI XUẤT XỨ BCTC (PROVENANCE & CITATIONS)
 # ==============================================================================
-def render_tier_4_evidence(evidence: List[EvidenceDTO], latency_ms: float):
-    """Render Tier 4: Evidence provenance inspector cards."""
-    html_header = f"""
-    <div class="finrag-tier-header">
-        <div class="finrag-tier-title-wrap">
-            <span class="finrag-tier-num">TẦNG 04</span>
-            <span class="finrag-tier-title">Dẫn chứng & Chuỗi trích lục BCTC (Evidence Provenance)</span>
+def render_evidence_card_html(ev: EvidenceDTO, idx: int) -> str:
+    """Build CommonMark-safe HTML for a single evidence provenance card."""
+    if ev.is_comparative:
+        badge_html = f'<span class="finrag-tag-comp">Cột số liệu so sánh (BCTC {ev.report_year})</span>'
+    else:
+        badge_html = f'<span class="finrag-tag-official">Cột số liệu chính kỳ (BCTC {ev.fiscal_year})</span>'
+
+    line_str = f"Mã số {_esc(ev.line_code)}" if ev.line_code else "Không có mã số"
+    scope_str = SCOPE_DISPLAY_VI.get(ev.statement_scope or "", "Hợp nhất")
+    row_str = f"Hàng {_esc(ev.row_id)}" if ev.row_id else "Không định danh hàng"
+
+    return _clean_html(f"""
+    <div class="finrag-tier4-card">
+        <div class="finrag-ev-top">
+            <div class="finrag-ev-label">
+                [{idx}] {_esc(ev.original_label)} {badge_html}
+            </div>
+            <div class="finrag-ev-val-block">
+                <div class="finrag-ev-value">{_esc(ev.formatted_value)}</div>
+                <div class="finrag-ev-exact">Giá trị trên báo cáo: {_esc(ev.source_value_display)}</div>
+            </div>
         </div>
-        <div class="finrag-tier-meta">Số ô trích lục: <strong>{len(evidence)} ô BCTC</strong> · {format_vi_number(latency_ms, 1)} ms</div>
+        <div class="finrag-ev-coords-grid">
+            <div><strong>Mã CK:</strong> {_esc(ev.ticker)}</div>
+            <div><strong>Niên độ:</strong> {_esc(str(ev.fiscal_year))}</div>
+            <div><strong>Chỉ tiêu:</strong> {line_str}</div>
+            <div><strong>Phạm vi:</strong> {_esc(scope_str)}</div>
+            <div><strong>Trang OCR:</strong> Trang {_esc(str(ev.page))}</div>
+        </div>
+        <div class="finrag-ev-table-bar">
+            <strong>Bảng biểu:</strong> {_esc(ev.table_id)} ({row_str})
+        </div>
+        <div class="finrag-ev-cite-bar">
+            Nguồn trích lục: {_esc(ev.source_path)} · Fact ID: {_esc(ev.fact_id)}
+        </div>
     </div>
-    """
-    st.markdown(html_header, unsafe_allow_html=True)
+    """)
 
-    for idx, ev in enumerate(evidence, start=1):
-        if ev.is_comparative:
-            badge_html = f'<span class="finrag-tag-comp">Cột số liệu so sánh (BCTC {ev.report_year})</span>'
-        else:
-            badge_html = f'<span class="finrag-tag-official">Cột số liệu chính kỳ (BCTC {ev.fiscal_year})</span>'
 
-        line_str = f"Mã số {_esc(ev.line_code)}" if ev.line_code else "Không có mã số"
-        scope_str = "Hợp nhất" if ev.statement_scope == "consolidated" else "Báo cáo riêng"
-        row_str = f"Hàng {_esc(ev.row_id)}" if ev.row_id else "Không định danh hàng"
-
-        html_code = f"""
-        <div class="finrag-tier4-card">
-            <div class="finrag-ev-top">
-                <div class="finrag-ev-label">
-                    [{idx}] {_esc(ev.original_label)} {badge_html}
-                </div>
-                <div class="finrag-ev-val-block">
-                    <div class="finrag-ev-value">{_esc(ev.formatted_value)}</div>
-                    <div class="finrag-ev-exact">Giá trị trên báo cáo: {_esc(ev.source_value_display)}</div>
-                </div>
+def render_tier_4_evidence(
+    evidence: List[EvidenceDTO],
+    latency_ms: float,
+    *,
+    show_header: bool = True,
+):
+    """Render Tier 4: Evidence provenance inspector cards."""
+    if show_header:
+        html_header = f"""
+        <div class="finrag-tier-header">
+            <div class="finrag-tier-title-wrap">
+                <span class="finrag-tier-num">TẦNG 04</span>
+                <span class="finrag-tier-title">Dẫn chứng &amp; Chuỗi trích lục BCTC</span>
             </div>
-            <div class="finrag-ev-coords-grid">
-                <div><strong>Mã CK:</strong> {_esc(ev.ticker)}</div>
-                <div><strong>Niên độ:</strong> {_esc(str(ev.fiscal_year))}</div>
-                <div><strong>Chỉ tiêu:</strong> {line_str}</div>
-                <div><strong>Phạm vi:</strong> {_esc(scope_str)}</div>
-                <div><strong>Trang OCR:</strong> Trang {_esc(str(ev.page))}</div>
-                <div><strong>Bảng biểu:</strong> {_esc(ev.table_id)} ({row_str})</div>
-            </div>
-            <div class="finrag-ev-cite-bar">
-                Nguồn trích lục: {_esc(ev.source_path)} (Fact ID: {_esc(ev.fact_id)})
-            </div>
+            <div class="finrag-tier-meta">Số ô trích lục: <strong>{len(evidence)} ô BCTC</strong> · {format_vi_number(latency_ms, 1)} ms</div>
         </div>
         """
-        st.markdown(html_code, unsafe_allow_html=True)
+        _render_html(html_header)
+
+    for idx, ev in enumerate(evidence, start=1):
+        _render_html(render_evidence_card_html(ev, idx))
 
 
 # ==============================================================================
 # TẦNG 05: ĐỐI SOÁT KỸ THUẬT & HỢP ĐỒNG DỮ LIỆU (AUDIT TRAIL & DATA CONTRACT)
 # ==============================================================================
-def render_tier_5_audit(resp: FinRAGResponse):
-    """Render Tier 5: Institutional Audit Trail and JSON data contract."""
-    html_header = f"""
-    <div class="finrag-tier-header">
-        <div class="finrag-tier-title-wrap">
-            <span class="finrag-tier-num">TẦNG 05</span>
-            <span class="finrag-tier-title">Đối soát kỹ thuật & Hợp đồng dữ liệu (Audit Trail & Contract)</span>
-        </div>
-        <div class="finrag-tier-meta">Độ tin cậy: <strong>{resp.is_trusted}</strong></div>
-    </div>
-    """
-    st.markdown(html_header, unsafe_allow_html=True)
+def _trust_badge_html(resp: FinRAGResponse) -> str:
+    if resp.status == ResponseStatus.SUCCESS and resp.is_trusted:
+        return '<span class="finrag-status-chip pass">✓ ĐẠT KIỂM ĐỊNH</span>'
+    if resp.status == ResponseStatus.WARNING and resp.is_trusted:
+        return '<span class="finrag-status-chip warning">⚠ ĐẠT CÓ LƯU Ý</span>'
+    return '<span class="finrag-status-chip fail">✕ KHÔNG XÁC NHẬN</span>'
 
-    with st.expander("📋 Mở chi tiết đối soát kỹ thuật (Audit Trail & Full JSON Payload)", expanded=False):
+
+def render_tier_5_audit(
+    resp: FinRAGResponse,
+    *,
+    show_header: bool = True,
+    expanded: bool = False,
+):
+    """Render Tier 5: Technical Audit Trail and full JSON data contract."""
+    if show_header:
+        html_header = f"""
+        <div class="finrag-tier-header">
+            <div class="finrag-tier-title-wrap">
+                <span class="finrag-tier-num">TẦNG 05</span>
+                <span class="finrag-tier-title">Đối soát kỹ thuật &amp; Hợp đồng dữ liệu</span>
+            </div>
+            <div class="finrag-tier-meta">{_trust_badge_html(resp)}</div>
+        </div>
+        """
+        _render_html(html_header)
+
+    with st.expander(
+        "Chi tiết đối soát kỹ thuật (Audit Trail & Full JSON Payload)",
+        expanded=expanded,
+        icon=":material/data_object:",
+    ):
         c1, c2, c3 = st.columns(3)
         c1.markdown(f"**Truy vấn:** `{resp.query}`")
-        c2.markdown(f"**Trạng thái:** `{resp.status.value}` (Trusted: `{resp.is_trusted}`)")
+        trust_text = "Đáng tin cậy" if resp.is_trusted else "Không xác nhận"
+        c2.markdown(f"**Trạng thái:** `{resp.status.value}` ({trust_text})")
         c3.markdown(f"**Độ trễ xử lý:** `{format_vi_number(resp.latency_ms, 2)} ms`")
 
         if resp.calculation and resp.calculation.methodology:
@@ -1027,16 +1679,16 @@ def render_refusal_card(resp: FinRAGResponse):
 
     guidance_html = ""
     if guidance and guidance != msg:
-        guidance_html = f"""
-        <div class="finrag-refusal-guidance">
-            <strong>Gợi ý khắc phục:</strong> {_esc(guidance)}
-        </div>
-        """
+        guidance_html = (
+            '<div class="finrag-refusal-guidance">'
+            f"<strong>Gợi ý khắc phục:</strong> {_esc(guidance)}"
+            "</div>"
+        )
 
     html_code = f"""
     <div class="finrag-refusal-card {color_cls}">
         <div class="finrag-refusal-title">
-            <span>ℹ️</span> {_esc(cat_title)}
+            <span>ℹ</span> {_esc(cat_title)}
         </div>
         <div class="finrag-refusal-reason">
             {_esc(msg)}
@@ -1044,7 +1696,7 @@ def render_refusal_card(resp: FinRAGResponse):
         {guidance_html}
     </div>
     """
-    st.markdown(html_code, unsafe_allow_html=True)
+    _render_html(html_code)
 
 
 def render_rejected_plan(resp: FinRAGResponse):

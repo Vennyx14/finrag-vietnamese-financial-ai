@@ -1,8 +1,8 @@
 # DESIGN.md — FinRAG Design System & Visual Specification
 
-Last reviewed: 2026-10-13
+Last reviewed: 2026-12-16
 
-Source of truth: this document describes the **as-built** UI (`ui/theme.py`, `ui/app.py`) and marks everything not yet built as **Planned**. Where an earlier version of this spec disagreed with the implementation, the as-built value is recorded here and the deviation is listed in section 9. Contrast ratios below were computed with the WCAG 2.x relative-luminance formula.
+Source of truth: this document describes the **as-built** UI (`ui/app.py`, `ui/theme.py`, `ui/components.py`, `.streamlit/config.toml`) and marks everything not yet built as **Planned**. Where an earlier version of this spec disagreed with the implementation, the as-built value is recorded here and the deviation is listed in section 9. Contrast ratios below were computed with the WCAG 2.x relative-luminance formula.
 
 ## 1. Aesthetic direction: financial research and analytical rigor
 
@@ -12,7 +12,7 @@ FinRAG is an analytical tool for financial professionals. The aesthetic draws on
 - Clear typographic hierarchy with monospace, tabular numerals for figures.
 - Slate and navy palette that signals trust and legibility.
 - No generic AI tropes: no neon gradients, glassmorphism, nested cards, chat bubbles, or decorative animation.
-- Light theme only. Dark mode is a non-goal for now.
+- Light and Dark themes supported (approved by owner 2026-12-16): light mode default (slate/navy) plus instant sidebar Dark mode toggle (`#0B1120` deep slate-navy base, `#111827` card surface, `#F1F5F9` primary text, WCAG AA/AAA contrast) and matching `[theme.light]` / `[theme.dark]` sections in `.streamlit/config.toml`.
 
 ## 2. Design tokens
 
@@ -82,25 +82,32 @@ As-built scale:
 
 ### 2.4 Layout, spacing, borders
 
-- Streamlit `layout="centered"`, sidebar collapsed, content column `max-width: 960px`, top padding 2rem, bottom padding 4rem.
+- Streamlit `layout="wide"`, sidebar expanded by default (`initial_sidebar_state="expanded"`), main content column `max-width: 1260px`, top padding `2.15rem`, bottom padding `3.5rem`.
+- Native theme tokens in `.streamlit/config.toml` (`[theme.light]`, `[theme.light.sidebar]`, `[theme.dark]`, `[theme.dark.sidebar]`) aligned with section 2.1 light & dark palettes, paired with an instant sidebar `Chế độ tối (Dark mode)` toggle and theme-aware Altair charts.
 - Spacing on a 4px/8px rhythm.
 - 1px hairline borders in `--border-subtle`; no shadows or blur.
-- Radius: 6px for the metric box, verification banner, and evidence items; 4px for pills, tags, chips, and the error box.
-- Error box: 4px left border in `--rejected-text`, 1px borders elsewhere.
+- Radius: 6px for cards, verification banner, OCR table wrapper, and buttons; 4px for pills, tags, chips, and callouts.
+- Error / refusal card: 4px left border (`--accent-navy` neutral unsupported, `--warning-text` amber clarification/not-found, `--rejected-text` red error/rejection), 1px borders elsewhere.
 
 ## 3. Page structure (as built)
 
-1. Header: app name, "Financial Intelligence" badge, pipeline subtitle, "Deterministic Engine · 0 Token Arithmetic" tag.
-2. Example-question presets: categorized into 3 domains (Chỉ tiêu số tuyệt đối, Tỷ số tài chính, Tăng trưởng & Phạm vi).
-3. Query form: single text input and primary button "Phân tích & Kiểm định".
-4. Pipeline Stepper: 4-stage visual execution state (1. Phân giải ý định → 2. Trích lục BCTC → 3. Tính toán tất định → 4. Kiểm định độc lập).
-5. On error/refusal: refusal/diagnostic card with recognized intent and actionable guidance.
-6. On success:
-   - Resolution & Assumptions strip (recognized ticker, period, scope, metric, and explicit system assumptions).
-   - Primary metric display with tabular figure, exact raw value, and Substituted Formula trace.
-   - Verification banner with Grouped Checks (5 accounting categories) and interactive checklist drilldown.
-   - Evidence & Provenance Inspector (cards with official vs comparative column tags, line codes, page/table coordinates, citations).
-   - Institutional Technical Audit Trail (expander with metadata, latency, and full contract JSON).
+1. **Sidebar Workspace (`ui/components.py`):**
+   - Corpus Snapshot: loaded corporate (Circular 200/133) + bank (credit institution) ticker counts, total fact count, fiscal year span.
+   - Session Query History: deduplicated recent queries with status indicator and compact result; one-click recall and clear action.
+   - Corpus & Scope Explorer: filter by organization type (`TT200/133` vs `Ngân hàng`), inspect available years & scopes per ticker, search supported metrics (8 base metrics, 55 catalog lines, 10 bank items), and launch a valid query in one click.
+2. **Compact Header:** app name, `Financial Research` badge, deterministic engine pill, live corpus counts pill, and Layer-3 mode pill (`Lớp 3 LLM: Tắt` or `Lớp 3 LLM: Thử nghiệm`).
+3. **Single-row Query Bar & Mode Switcher:**
+   - Segmented control switching between **Hỏi tự do** (inline single-row form + compact `st.pills` representative presets) and **Dựng câu hỏi có hướng dẫn** (Guided Query Builder supporting single-year, 2-company comparison, and multi-year series queries constrained to valid corpus coverage).
+4. **On error/refusal:** compact Tier 01 strip (neutral `—` for unresolved fields), refusal/diagnostic card, Layer-3 planner note if relevant, clickable **actionable follow-up query suggestions**, and Tier 05 Audit Trail.
+5. **On answer (`SUCCESS` / `WARNING` / `REJECTED`):**
+   - **Tầng 01:** Compact Intent Resolution & Assumptions strip with localized Vietnamese metric names.
+   - **Above-the-fold 2-column Executive Summary (`1.3 : 1.0`):**
+     - Left: **Tầng 02** Hero figure (tabular monospace), selectable exact raw value, substituted formula trace (human-readable breakdown + program DSL line when applicable), and **Grounded Mini-Chart** (Altair bar chart rendered strictly from cited `evidence` when ≥2 comparable multi-year or multi-company points share a known unit).
+     - Right: **Tầng 03** Grouped Verification Banner with structured warning bullet list and responsive `auto-fit` category cards (groups with executed `PASS` + `NOT_RUN` and 0 `FAIL`/`WARN` display `✓ PASS` with explicit `"X/Y chạy đạt · Z không áp dụng"` counts; `– NOT RUN` only when zero checks ran).
+   - **3 Deep-Dive Tabs:**
+     - **Tab 1 — Dẫn chứng BCTC:** Tier 04 cards (5 single-line coordinates + dedicated full-width table bar + citation bar) with an opt-in **OCR Source Table Preview** toggle per card (`load_source_table_preview`) highlighting the exact cited `row_id` row from the unedited local OCR table.
+     - **Tab 2 — Bảng kiểm định:** Filterable verification table (`Tất cả` | `Cảnh báo / Lỗi` | `Đạt` | `Không áp dụng`).
+     - **Tab 3 — Đối soát kỹ thuật & Xuất hồ sơ:** Download buttons for **Audit Dossier (`.md`)** and **JSON Contract (`.json`)**, plus Tier 05 Audit Trail with full JSON payload.
 
 ## 4. Components (as built)
 
@@ -165,3 +172,6 @@ Each depends on the milestone in `AGENTS.md`. Do not build ahead of the mileston
 | D8 | Dynamic string escaping | Resolved | Implemented `_esc()` (`html.escape`) systematically across all component renderers |
 | D9 | Tokenize comparative tag and accent colors | Resolved | Fully tokenized with `--accent-blue` and `--accent-blue-subtle` |
 | D10 | Verification banner titles wording | Resolved | Reworded to "ĐÃ KIỂM ĐỊNH TÍNH TOÀN VẸN & NHẤT QUÁN" to reflect consistency checks accurately |
+| D11 | Multiline HTML indented ≥4 spaces after blank lines rendered as `<pre><code>` in CommonMark (`ui/theme.py` Tiers 2 & 3) | Resolved (2026-12-16) | Added `_clean_html()` / `_render_html()` stripping per-line indentation across all HTML renderers + automated regression guard in `tests/test_ui_render.py` |
+| D12 | Verification group badge showed `– NOT RUN` when all executed checks passed and 1 check was `NOT_RUN` | Resolved (2026-12-16) | Updated `_render_check_groups_html()` to show `✓ PASS` with explicit `"X/Y chạy đạt · Z không áp dụng"`; `– NOT RUN` reserved for groups with zero executed checks |
+| D13 | Tier 4 metadata grid wrapped long `table_id` across 7 lines and Tier 1 mixed snake_case metric keys / refusal defaults | Resolved (2026-12-16) | Moved `table_id` to dedicated full-width bar; localized base metric names; rendered neutral `—` on unresolved refusal fields |

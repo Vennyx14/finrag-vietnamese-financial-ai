@@ -13,6 +13,12 @@ _logger = logging.getLogger(__name__)
 
 import pandas as pd
 
+from src.application.explorer import (
+    CorpusSummaryDTO,
+    SourceTablePreviewDTO,
+    build_corpus_summary,
+    load_source_table_preview,
+)
 from src.application.models import (
     CalculationDTO,
     ErrorCategory,
@@ -148,6 +154,17 @@ class FinRAGApplication:
             )
         # Companies with facts; layer 3 asks the LLM only about these.
         self._tickers_with_facts = getattr(self.retriever, "tickers", None)
+        self._corpus_summary_cache: Optional[CorpusSummaryDTO] = None
+
+    def get_corpus_summary(self) -> CorpusSummaryDTO:
+        """Return a cached read-only summary of loaded tickers, years, and supported metrics."""
+        if self._corpus_summary_cache is None:
+            self._corpus_summary_cache = build_corpus_summary(self)
+        return self._corpus_summary_cache
+
+    def get_source_table_preview(self, evidence: EvidenceDTO) -> SourceTablePreviewDTO:
+        """Load the unedited OCR source table context for a cited evidence fact (read-only)."""
+        return load_source_table_preview(evidence)
 
     def _collect_supporting_facts(self, res: FinancialResult) -> List[RetrievalResult]:
         """Gather facts the verifier can check an answer against.
